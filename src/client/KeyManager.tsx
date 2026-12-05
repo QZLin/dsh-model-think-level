@@ -348,6 +348,7 @@ export function KeyManager(props: KeyManagerProps): ReactNode {
   const [copied, setCopied] = useState<string | undefined>(undefined)
   /** The row whose value is being fetched for the clipboard right now. */
   const [copying, setCopying] = useState<string | undefined>(undefined)
+  const draggedKey = useRef<string | undefined>(undefined)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => {
     if (copiedTimer.current !== undefined) clearTimeout(copiedTimer.current)
@@ -909,12 +910,9 @@ export function KeyManager(props: KeyManagerProps): ReactNode {
     )
   }
 
-  // How many keys are switched into the pool right now: the one fact that
-  // decides whether a row's check may be clicked at all — the LAST enabled key
-  // cannot be switched off (an empty pool would sign with the very key the user
-  // just benched), so a single enabled key's check stands down instead of
-  // answering a click with the host's refusal.
-  const enabledCount = rows.reduce((count, entry) => (entry.enabled ? count + 1 : count), 0)
+  // Missing-value rows cannot protect the last usable key from an empty pool.
+  // The host verifies actual credential availability before accepting a pause.
+  const enabledCount = rows.reduce((count, entry) => (entry.enabled && entry.configured !== false ? count + 1 : count), 0)
 
   // The field seat puts this action beside the official label, rather than
   // spending another line between the label and the list. Keep the fallback
@@ -944,12 +942,39 @@ export function KeyManager(props: KeyManagerProps): ReactNode {
             <Fragment key={row.ref}>
               <li
                 className={row.enabled ? 'bre-keys-row' : 'bre-keys-row is-off'}
+                onDragOver={event => { if (!busy && draggedKey.current) event.preventDefault() }}
+                onDrop={event => {
+                  event.preventDefault()
+                  const from = draggedKey.current
+                  draggedKey.current = undefined
+                  if (busy || from === undefined || from === row.ref || !client.reorder) return
+                  const target = rows.findIndex(entry => entry.ref === row.ref)
+                  const refs = rows.map(entry => entry.ref).filter(ref => ref !== from)
+                  if (!rows.some(entry => entry.ref === from)) return
+                  refs.splice(target, 0, from)
+                  void run(() => client.reorder!(route, refs), undefined)
+                }}
                 data-state={row.configured === false ? 'missing' : 'ready'}
               >
+                {client.reorder && rows.length > 1 ? <button
+                  type="button" className="bre-drag-grip" draggable={!busy}
+                  disabled={busy} aria-label={t('keysReorder', { name })} title={t('keysReorderHint')}
+                  onDragStart={event => { draggedKey.current = row.ref; event.dataTransfer.setData('text/plain', row.ref); event.dataTransfer.effectAllowed = 'move' }}
+                  onDragEnd={() => { draggedKey.current = undefined }}
+                  onKeyDown={event => {
+                    if (busy || !['ArrowUp', 'ArrowDown'].includes(event.key)) return
+                    event.preventDefault()
+                    const refs = rows.map(entry => entry.ref)
+                    const at = refs.indexOf(row.ref)
+                    const to = at + (event.key === 'ArrowUp' ? -1 : 1)
+                    if (to < 0 || to >= refs.length) return
+                    ;[refs[at], refs[to]] = [refs[to], refs[at]]
+                    void run(() => client.reorder!(route, refs), undefined)
+                  }}
+                >⠿</button> : null}
                 {/* The row's switch: clicking it moves the key into or out of
                     the routing pool. There is no default badge to be found
-                    beside it — with several keys coexisting, which one signs a
-                    model is the scope's decision, not a row's position. */}
+                    beside it — eligible keys sign in list order. */}
                 <button
                   type="button"
                   className={row.enabled ? 'bre-keys-toggle is-on' : 'bre-keys-toggle'}

@@ -153,13 +153,9 @@ export function canServe(key: KeyCandidate, model: string | undefined, knowledge
 /**
  * Order the keys that may sign a request for `model`, most-preferred first.
  *
- * The result is the eligible keys in their original list order, grouped into
- * four tiers: a key the user assigned this model to, then a key whose own
- * listing advertises it, then a key nothing is known about, then — last, when no
- * sibling lists it either — a key that was probed and does not carry it. When
- * the filter leaves nothing, all keys are returned unchanged (last resort) — the
- * caller's failover loop still bounds the attempts, so an over-eager scope is
- * corrected on the wire rather than failing the request outright.
+ * Eligible keys retain their list order. Scopes and observations constrain
+ * capability, never priority. If no scope claims a model, retry the enabled
+ * pool in list order so stale catalogs do not strand custom model aliases.
  * @param keys - the route's keys in preference order (may be empty).
  * @param model - the model id the request names, or undefined when unknown.
  * @param knowledge - what the route's keys were last observed serving.
@@ -173,16 +169,8 @@ export function keysForModel(
   if (model === undefined) return [...keys]
   const eligible = keys.filter(key => canServe(key, model, knowledge))
   if (eligible.length === 0) return [...keys]
-  const rankOf = (key: KeyCandidate): number => {
-    // An explicit assignment outranks an observation: honouring "this model
-    // belongs to that key" is what makes the user's rule true on the wire.
-    if (key.models !== undefined) return 0
-    const listed = knowledge?.listed.get(key.ref)
-    if (listed === undefined) return 2
-    return listed.includes(model) ? 1 : 3
-  }
-  // A stable sort keeps the "both can serve -> first key" rule inside a tier.
-  return [...eligible].sort((a, b) => rankOf(a) - rankOf(b))
+  return eligible
+
 }
 
 /** The wire families: one body format and one endpoint shape each. */

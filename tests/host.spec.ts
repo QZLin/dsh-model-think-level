@@ -1278,6 +1278,29 @@ describe('apply() key-index route', () => {
     }
   })
 
+  it('never sends a disabled seat when the remaining enabled reference is not stored', async () => {
+    writeKeyIndex({ version: 1, providers: { aliyun: [
+      { ref: 'ALIYUN_KEY', disabled: true }, { ref: 'SPARE' },
+    ] } }, indexFile())
+    const credentials = credentialStore({ ALIYUN_KEY: 'sk-seat' })
+    const send = vi.fn(async () => new Response('{}'))
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = send as typeof globalThis.fetch
+    const { ctx, dispose } = fakeHost(fakeSettings({ aliyun: profile }), { credentials })
+    try {
+      const { apply } = await import('../src/index.js')
+      apply(ctx, { autofill: false })
+      await expect(globalThis.fetch('https://gw.example.com/v1/chat/completions', {
+        method: 'POST', headers: { authorization: 'Bearer sk-seat' },
+        body: JSON.stringify({ model: 'custom-alias' }),
+      })).rejects.toThrow('No enabled API key')
+      expect(send).not.toHaveBeenCalled()
+    } finally {
+      dispose()
+      globalThis.fetch = originalFetch
+    }
+  })
+
   it('lists the reference in use when the index is still empty', async () => {
     const credentials = credentialStore({ ALIYUN_KEY: 'sk-secret' })
     const { handler } = await mounted({ aliyun: profile }, credentials)
@@ -2789,6 +2812,30 @@ describe('apply() key-index route', () => {
     expect(readKeyIndex(indexFile()).providers['aliyun']?.[0]).toEqual({ ref: 'ALIYUN_KEY', models: ['glm-4'] })
   })
 
+  it('refuses to disable the only stored key even when an enabled empty row exists', async () => {
+    writeKeyIndex({ version: 1, providers: { aliyun: [{ ref: 'ALIYUN_KEY' }, { ref: 'SPARE' }] } }, indexFile())
+    const { handler } = await mounted({ aliyun: profile }, credentialStore({ ALIYUN_KEY: 'seat' }))
+    const { res, out } = fakeRes()
+    await handler(fakeReq({ method: 'POST', body: { op: 'enable', ref: 'ALIYUN_KEY', enabled: false } }), res)
+    expect(out().status).toBe(400)
+    expect(readKeyIndex(indexFile()).providers['aliyun']?.[0]?.disabled).toBeUndefined()
+  })
+
+  it('persists key order without changing metadata and rejects incomplete orders', async () => {
+    const first = { ref: 'ALIYUN_KEY', alias: 'Seat', disabled: true }
+    const second = { ref: 'SPARE', models: ['glm-4'] }
+    writeKeyIndex({ version: 1, providers: { aliyun: [first, second] } }, indexFile())
+    const { handler } = await mounted({ aliyun: profile }, credentialStore({ ALIYUN_KEY: 'seat', SPARE: 'spare' }))
+    const ok = fakeRes()
+    await handler(fakeReq({ method: 'POST', body: { op: 'reorder', refs: ['SPARE', 'ALIYUN_KEY'] } }), ok.res)
+    expect(ok.out().status).toBe(200)
+    expect(readKeyIndex(indexFile()).providers['aliyun']).toEqual([second, first])
+    const bad = fakeRes()
+    await handler(fakeReq({ method: 'POST', body: { op: 'reorder', refs: ['SPARE', 'SPARE'] } }), bad.res)
+    expect(bad.out().status).toBe(400)
+    expect(readKeyIndex(indexFile()).providers['aliyun']).toEqual([second, first])
+  })
+
   it('refuses to switch off the last enabled key on a route', async () => {
     // An empty pool would fall back to the adapter's own single-key path, which
     // signs with the very key the user just switched off — so the switch refuses.
@@ -3101,7 +3148,7 @@ describe('apply() key-index route', () => {
   // the key actually serves within the route's declared set: a key that serves
   // every declared model keeps its catch-all, one that serves part of the set
   // gets that intersection (marked as the probe's own), and one that serves
-  // none of them is switched off on the spot. Nothing is exempt — a scope
+  // none of them stays enabled because catalogs may omit custom aliases. Nothing is exempt — a scope
   // saved by hand is re-checked like any other — and the same sweep runs one
   // debounce after a save or a key edit, not only on the button.
 
@@ -3298,16 +3345,16 @@ describe('apply() key-index route', () => {
         releasePeer()
         releasePeer = undefined
         await vi.waitFor(() => {
-          expect(keyEntriesOf(readKeyIndex(indexFile()), 'aliyun')[0]?.disabled).toBe(true)
+          expect(keyEntriesOf(readKeyIndex(indexFile()), 'aliyun')[1]?.models).toEqual(['m-b'])
         })
         const current = readKeyIndex(indexFile())
         // The first key lists only m-a, which the route no longer declares: it
-        // serves none of the added models and is switched off, with the peer's
+        // has no catalog intersection and stays enabled, with the peer's
         // own alias intact. The second serves m-b as well, so its scope — the
         // one the peer saved by hand — is rewritten to the intersection the
         // listing proves.
         expect(keyEntriesOf(current, 'aliyun')).toEqual([
-          { ref: 'ALIYUN_KEY', alias: 'peer alias', disabled: true },
+          { ref: 'ALIYUN_KEY', alias: 'peer alias' },
           { ref: 'ALIYUN_KEY_2', models: ['m-b'], auto: true },
           { ref: 'PEER_ADDED', alias: 'peer added' },
         ])
@@ -3431,10 +3478,10 @@ describe('apply() key-index route', () => {
       expect(entries.find(entry => entry.ref === 'ALIYUN_KEY_2')).toEqual({ ref: 'ALIYUN_KEY_2' })
     })
 
-    it('switches off the key that serves none of the added models, and only that key', async () => {
+    it('keeps a key enabled when its catalog omits the added aliases', async () => {
       writeKeyIndex({
         version: 1,
-        providers: { aliyun: [{ ref: 'ALIYUN_KEY' }, { ref: 'ALIYUN_KEY_2' }] },
+        providers: { aliyun: [{ ref: 'ALIYUN_KEY' }, { ref: 'ALIYUN_KEY_2', disabled: true }] },
       }, indexFile())
       const store = credentialStore({ ALIYUN_KEY: 'sk-first', ALIYUN_KEY_2: 'sk-second' })
       // The first key's group carries a model the route adds; the second lists
@@ -3448,23 +3495,25 @@ describe('apply() key-index route', () => {
         { aliyun: { ...profile, models: [{ id: 'm-a' }, { id: 'm-b' }] } },
         store,
       )
+      const enabled = fakeRes()
+      await handler(fakeReq({ method: 'POST', body: { op: 'enable', ref: 'ALIYUN_KEY_2', enabled: true } }), enabled.res)
+      expect(enabled.out().status).toBe(200)
       const { res, out } = fakeRes()
       await handler(fakeReq({ method: 'POST', body: { op: 'probe' } }), res)
       expect(out().status).toBe(200)
       await vi.waitFor(() => {
         const entries = keyEntriesOf(readKeyIndex(indexFile()), 'aliyun')
-        expect(entries.find(entry => entry.ref === 'ALIYUN_KEY_2')?.disabled).toBe(true)
+        expect(entries.find(entry => entry.ref === 'ALIYUN_KEY')?.models).toEqual(['m-a'])
       })
-      // An empty intersection is a scope of zero models: the row is switched
-      // off, while the key that does serve something keeps its intersection.
+      // Re-enabling survives the next probe even when the catalog omits aliases.
       expect(keyEntriesOf(readKeyIndex(indexFile()), 'aliyun')).toEqual([
         { ref: 'ALIYUN_KEY', models: ['m-a'], auto: true },
-        { ref: 'ALIYUN_KEY_2', disabled: true },
+        { ref: 'ALIYUN_KEY_2' },
       ])
       const { res: listRes, out: listOut } = fakeRes()
       await handler(fakeReq(), listRes)
       const rows = listOut().body['entries'] as Array<Record<string, unknown>>
-      expect(rows.map(row => [row['ref'], row['enabled']])).toEqual([['ALIYUN_KEY', true], ['ALIYUN_KEY_2', false]])
+      expect(rows.map(row => [row['ref'], row['enabled']])).toEqual([['ALIYUN_KEY', true], ['ALIYUN_KEY_2', true]])
     })
 
     it('never switches off the last key a route could route with', async () => {

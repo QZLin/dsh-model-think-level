@@ -548,17 +548,15 @@ describe('pi-ai key routing and failover', () => {
     handle.dispose()
   })
 
-  it('leaves the request to the route credential when no key claims it', async () => {
+  it('refuses an empty managed pool without using the route credential', async () => {
     const { adapter, seen } = keyedSetup(() => emit({ type: 'start' }, { type: 'done' }))
     const source = {
       current: buildHeaderIndex({ alpha: { baseURL: 'https://relay.example.com/v1', models: [{ id: 'alpha-model' }] } }),
       keys: async () => [],
     }
     const handle = installPiAiHeaderTransform(adapter, source)
-    const events = await drain(callStream(adapter, MODEL))
-    // The delegate was reached without an explicit apiKey injected by us.
-    expect(seen).toEqual([undefined])
-    expect(events.map((event) => event['type'])).toEqual(['start', 'done'])
+    await expect(drain(callStream(adapter, MODEL))).rejects.toThrow('No enabled API key')
+    expect(seen).toEqual([])
     handle.dispose()
   })
 })

@@ -119,12 +119,14 @@ export interface PiAiKeyContext {
 export interface PiAiHeaderSource {
   current: HeaderIndex
   /**
+   * undefined means this route has no key configuration; [] is a managed
+   * empty pool and must never reuse the original signature.
    * Optional live key resolver. When present, the proxy picks the ordered keys
    * that may sign this request and (a) signs with each in turn, (b) re-dispatches
    * the request through a pinned key's own protocol, and (c) fails over to the
    * next key when a stream errors before any content is emitted.
    */
-  keys?: (context: PiAiKeyContext) => Promise<readonly KeyCandidate[]>
+  keys?: (context: PiAiKeyContext) => Promise<readonly KeyCandidate[] | undefined>
 }
 
 type ProviderHeaders = Record<string, string | null>
@@ -390,9 +392,9 @@ function modelsProxyOf(models: ObjectLike, source: PiAiHeaderSource): ObjectLike
         }
 
         const route = routeOverrideOf(source, model)?.route
-        const dispatch = (): Promise<readonly KeyCandidate[]> => {
+        const dispatch = (): Promise<readonly KeyCandidate[] | undefined> => {
           if (route === undefined) return Promise.resolve([])
-          return Promise.resolve(keyResolver({ route, model: modelId })).catch(() => [])
+          return Promise.resolve(keyResolver({ route, model: modelId }))
         }
         // A key may force its own protocol / endpoint AND a per-request apiKey.
         // When it does, re-dispatch straight to that protocol's streamSimple;
@@ -472,7 +474,11 @@ function modelsProxyOf(models: ObjectLike, source: PiAiHeaderSource): ObjectLike
         }
 
         const run = async function* (): AsyncGenerator<Record<string, unknown>> {
-          const routeCandidates = await dispatch()
+          const resolvedCandidates = await dispatch()
+          const routeCandidates = resolvedCandidates ?? []
+          if (route !== undefined && resolvedCandidates !== undefined && routeCandidates.length === 0) {
+            throw new Error(`No enabled API key with a stored value for route "${route}"`)
+          }
           if (routeCandidates.length === 0) {
             // No key claims this route: fall back to the route's own credential.
             const stream = (streamSimple as UnknownFunction).call(target, model, context, {

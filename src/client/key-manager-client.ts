@@ -180,6 +180,7 @@ export interface KeyManagerClient {
   /** Set one key's model scope (undefined clears it back to the catch-all). */
   setScope(route: string, ref: string, models: readonly string[] | undefined): Promise<KeyAnswer>
   /** Switch one key into or out of the routing pool. */
+  reorder?(route: string, refs: readonly string[]): Promise<KeyAnswer>
   setEnabled(route: string, ref: string, enabled: boolean): Promise<KeyAnswer>
   /** Pin one key's wire protocol (undefined clears it back to the route's own). */
   setProtocol(route: string, ref: string, protocol: RouteProtocol | undefined): Promise<KeyAnswer>
@@ -476,6 +477,7 @@ export const httpKeyManagerClient: KeyManagerClient = {
   replace: (route, ref, value) => changeKeys(route, { op: 'value', ref, value }),
   setScope: (route, ref, models) =>
     changeKeys(route, { op: 'scope', ref, ...(models === undefined ? {} : { models }) }),
+  reorder: (route, refs) => changeKeys(route, { op: 'reorder', refs }),
   setEnabled: (route, ref, enabled) => changeKeys(route, { op: 'enable', ref, enabled }),
   setProtocol: (route, ref, protocol) =>
     changeKeys(route, { op: 'protocol', ref, ...(protocol === undefined ? {} : { protocol }) }),

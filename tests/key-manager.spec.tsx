@@ -151,6 +151,10 @@ function recorder(script: Partial<KeyManagerClient> = {}): {
       calls.push({ op: 'setScope', args: [route, ref, models] })
       return base.setScope(route, ref, models)
     },
+    ...(base.reorder === undefined ? {} : { reorder: (route: string, refs: readonly string[]) => {
+      calls.push({ op: 'reorder', args: [route, refs] })
+      return base.reorder!(route, refs)
+    } }),
     setEnabled: (route, ref, enabled) => {
       calls.push({ op: 'setEnabled', args: [route, ref, enabled] })
       return base.setEnabled(route, ref, enabled)
@@ -1928,5 +1932,40 @@ describe('copying a key', () => {
     await flush()
 
     expect(rowOf(root, 'Not stored').querySelector<HTMLButtonElement>('.bre-keys-copy')?.disabled).toBe(true)
+  })
+})
+
+
+describe('key order controls', () => {
+  it('saves a keyboard reorder and renders the returned sequence', async () => {
+    const a = row({ ref: 'A' }), b = row({ ref: 'B', enabled: false })
+    const { client, calls } = recorder({
+      list: async () => state({ entries: [a, b] }),
+      reorder: async () => state({ entries: [b, a] }),
+    })
+    const panel = mount({ client })
+    await flush()
+    const grips = panel.root.querySelectorAll('.bre-drag-grip')
+    expect(grips).toHaveLength(2)
+    grips[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    await flush()
+    expect(calls.find(call => call.op === 'reorder')?.args).toEqual(['ofox', ['B', 'A']])
+    expect(panel.root.querySelector('.bre-keys-row')?.classList.contains('is-off')).toBe(true)
+  })
+
+  it.each([0, 1])('moves a dropped key in either direction (source %s)', async source => {
+    const a = row({ ref: 'A' }), b = row({ ref: 'B' })
+    const { client, calls } = recorder({
+      list: async () => state({ entries: [a, b] }),
+      reorder: async () => state({ entries: [b, a] }),
+    })
+    const panel = mount({ client })
+    await flush()
+    const start = new Event('dragstart', { bubbles: true })
+    Object.defineProperty(start, 'dataTransfer', { value: { setData: vi.fn(), effectAllowed: '' } })
+    panel.root.querySelectorAll('.bre-drag-grip')[source]!.dispatchEvent(start)
+    panel.root.querySelectorAll('.bre-keys-row')[1 - source]!.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }))
+    await flush()
+    expect(calls.find(call => call.op === 'reorder')?.args).toEqual(['ofox', ['B', 'A']])
   })
 })

@@ -152,6 +152,34 @@ describe('GET /balance', () => {
     expect(gate).not.toHaveBeenCalled()
   })
 
+  it('skips a disabled seat and an enabled empty row when signing the balance query', async () => {
+    writeKeyIndex({ version: 1, providers: { ofox: [
+      { ref: 'OFOX_API_KEY', disabled: true }, { ref: 'MISSING' }, { ref: 'SECOND_KEY' },
+    ] }, balances: { ofox: 'https://billing.example/balance' } }, keyIndexFilePath(home))
+    const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer sk-second')
+      return new Response(JSON.stringify({ balance: 42 }))
+    })
+    vi.stubGlobal('fetch', fetch)
+    const handler = await balanceHandler()
+    const { req, res } = reqRes('GET', '/dsh-model-think-level/balance?route=ofox')
+    await handler(req, res)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not send a balance request when the seat is disabled and no spare has a value', async () => {
+    writeKeyIndex({ version: 1, providers: { ofox: [
+      { ref: 'OFOX_API_KEY', disabled: true }, { ref: 'MISSING' },
+    ] }, balances: { ofox: 'https://billing.example/balance' } }, keyIndexFilePath(home))
+    const send = vi.fn()
+    vi.stubGlobal('fetch', send)
+    const handler = await balanceHandler()
+    const { req, res } = reqRes('GET', '/dsh-model-think-level/balance?route=ofox')
+    await handler(req, res)
+    expect(res.statusCode).toBe(400)
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('queries the stored URL with the route key and parses the balance', async () => {
     indexWithBalance('https://billing.example/balance')
     const calls: Array<{ url: string; init: RequestInit | undefined }> = []

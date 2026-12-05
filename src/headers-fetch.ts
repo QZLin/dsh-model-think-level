@@ -168,7 +168,7 @@ interface Entry {
    * keys. A live closure so a key added or re-scoped later is honoured without
    * reinstalling the wrapper.
    */
-  keys?: (context: KeyRouteContext) => Promise<readonly KeyCandidate[]>
+  keys?: (context: KeyRouteContext) => Promise<readonly KeyCandidate[] | undefined>
   /** Combines a GET model listing across the resolved key candidates. */
   modelListing?: (context: ModelListingContext) => Promise<Response | undefined>
 }
@@ -495,7 +495,7 @@ function makeWrapper(base: typeof globalThis.fetch, entries: Map<symbol, Entry>)
     // on a request that passed through both seams.
     const resolved = keyed ? await entry.keys!({ route: override.route, model }) : []
     const keyCandidates: readonly KeyCandidate[] = restLast(
-      resolved,
+      resolved ?? [],
       // A key may be benched as a whole (auth, quota, a server fault) or for this
       // model alone (a group whose plan does not carry it); either defers it.
       candidate => isRestingFor(keyRest, override.route, candidate.ref, model, Date.now()),
@@ -521,6 +521,10 @@ function makeWrapper(base: typeof globalThis.fetch, entries: Map<symbol, Entry>)
         }
         return attempt(undefined)
       }
+    }
+
+    if (keyed && resolved !== undefined && keyCandidates.length === 0) {
+      throw new Error(`No enabled API key with a stored value for route "${override.route}"`)
     }
 
     if (entry.modelListing !== undefined && listingRequest && listingCouldExceedPlainRequest(keyCandidates)) {
@@ -745,11 +749,13 @@ export interface OverlaySource {
   /** The live header index this activation contributes. */
   current: HeaderIndex
   /**
+   * undefined means this route has no key configuration; [] is a managed
+   * empty pool and must never reuse the original signature.
    * Optional live key resolver. When present, requests to a matched route are
    * signed with the returned keys in order and failed over across them. Read as
    * a live property so an activation can begin routing keys after install.
    */
-  keys?: (context: KeyRouteContext) => Promise<readonly KeyCandidate[]>
+  keys?: (context: KeyRouteContext) => Promise<readonly KeyCandidate[] | undefined>
   /** Combines a GET model listing across the resolved key candidates. */
   modelListing?: (context: ModelListingContext) => Promise<Response | undefined>
 }

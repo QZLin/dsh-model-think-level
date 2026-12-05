@@ -17,3 +17,4 @@
 - [0011 — 自动继续的累计时限不跨会话恢复复活](0011-auto-continue-duration-restore.md) — 已接受；冷恢复时作废超过 `maxChainMinutes` 的 `startedAt`，仍保留次数与请求预算防绕过，停止/开关语义不变
 - [0012 — 自动继续不观察、不改写官方重试](0012-auto-continue-ignores-official-retry.md) — 已接受；删除 `provider-retrying` 与官方重试计数、移除官方 `retryPolicy` 入口隐藏，判定只看 `turn/end`，我们发的「继续」才算我们的
 
+- [0013 — 密钥启停、顺序与目录证据分离](0013-key-state-order-and-catalog-evidence.md) — 已接受；空池拒绝原签名、余额过滤启停、范围不插队、目录零交集不自动关闭、密钥拖动与键盘排序

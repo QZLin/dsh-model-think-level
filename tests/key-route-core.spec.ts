@@ -59,14 +59,14 @@ describe('keysForModel', () => {
     expect(keysForModel(keys, 'kimi-k2').map(k => k.ref)).toEqual(['B'])
   })
 
-  it('puts a key that names the model ahead of a catch-all key listed before it', () => {
+  it('keeps a catch-all ahead of a scoped key listed after it', () => {
     const keys = [key('A'), key('B', ['glm-4'])]
-    expect(keysForModel(keys, 'glm-4').map(k => k.ref)).toEqual(['B', 'A'])
+    expect(keysForModel(keys, 'glm-4').map(k => k.ref)).toEqual(['A', 'B'])
   })
 
-  it('keeps catch-alls in list order after the keys that name the model', () => {
+  it('keeps mixed scopes in list order', () => {
     const keys = [key('A'), key('B', ['glm-4']), key('C')]
-    expect(keysForModel(keys, 'glm-4').map(k => k.ref)).toEqual(['B', 'A', 'C'])
+    expect(keysForModel(keys, 'glm-4').map(k => k.ref)).toEqual(['A', 'B', 'C'])
   })
 
   it('falls back to every key when no scope claims the model, so a stale scope never strands it', () => {
@@ -197,10 +197,10 @@ describe('keysForModel with observations', () => {
     expect(keysForModel([key('A'), key('B')], 'qwen-max', knowledge).map(k => k.ref)).toEqual(['A', 'B'])
   })
 
-  it('keeps an explicitly scoped key ahead of a listed sibling', () => {
+  it('keeps an explicitly scoped key after an earlier eligible sibling', () => {
     const knowledge = { listed: new Map([['A', ['glm-4']], ['B', ['glm-4']]]) }
     const keys = [key('A'), key('B', ['glm-4'])]
-    expect(keysForModel(keys, 'glm-4', knowledge).map(k => k.ref)).toEqual(['B', 'A'])
+    expect(keysForModel(keys, 'glm-4', knowledge).map(k => k.ref)).toEqual(['A', 'B'])
   })
 })
 

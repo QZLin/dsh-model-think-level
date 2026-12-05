@@ -1493,7 +1493,6 @@ export function apply(ctx: Context, config: Config = {}): void {
       // or while this commit waited for another writer. Read only now.
       let next = readKeyIndex(indexFile)
       let mutated = false
-      const emptied: string[] = []
       for (const [ref, ids] of served) {
         // Publish observations only while this live commit owns the lease.
         lastKnownScopes.set(`${route}\u0000${ref}`, ids)
@@ -1503,11 +1502,12 @@ export function apply(ctx: Context, config: Config = {}): void {
         if (entry === undefined) continue
         const target = declared.filter(id => ids.includes(id))
         if (target.length === 0) {
-          // Nothing this key lists belongs to this provider: it cannot serve a
-          // single model here, so its own row is switched off (never the
-          // provider — one unusable upstream account must not take the route
-          // down). Applied below, where the route's last key is protected.
-          if (entry.disabled !== true) emptied.push(ref)
+          // Catalogs often omit custom aliases. No intersection cannot prove
+          // the key unusable; clear only a stale probe scope, never user state.
+          if (entry.auto === true && entry.models !== undefined) {
+            next = withKeyAutoScope(next, route, ref, undefined)
+            mutated = true
+          }
           continue
         }
         // Every declared model: the catch-all the entry already reads as IS the
@@ -1519,20 +1519,6 @@ export function apply(ctx: Context, config: Config = {}): void {
         if (unchanged) continue
         next = withKeyAutoScope(next, route, ref, scope)
         mutated = true
-      }
-      if (emptied.length > 0) {
-        // A route must keep a key: switching off the last one would leave the
-        // model list pointing at a provider nothing can sign for, which is a
-        // bigger claim than "these keys serve none of these models" — most
-        // often it means the ids simply do not line up, so the rows stay as
-        // they are and the user keeps a pool to fix.
-        const after = keyEntriesOf(next, route)
-        const activeLeft = after.filter(entry => entry.disabled !== true && !emptied.includes(entry.ref)).length
-        const seatLeft = seat !== undefined && !after.some(entry => entry.ref === seat) ? 1 : 0
-        if (activeLeft + seatLeft > 0) {
-          for (const ref of emptied) next = withKeyDisabled(next, route, ref, true)
-          mutated = true
-        }
       }
       if (!mutated) return
       try {
@@ -1720,12 +1706,16 @@ export function apply(ctx: Context, config: Config = {}): void {
    * or over-eager scope can never strand a model that some key can reach. Each
    * candidate's value is resolved fresh (a rotated/replaced key is honoured on
    * the next request); a reference whose value the store cannot confirm is
-   * skipped, leaving the remaining keys — and, if none resolve, the adapter's
-   * own single-key path — to serve.
+   * skipped, leaving the remaining keys to serve. An empty managed pool
+   * fails closed at both seams.
    */
   overlaySource.keys = async ({ route, model }) => {
     const scopes = keyScopes.current[route] ?? []
-    if (scopes.length === 0) return []
+    if (scopes.length === 0) {
+      const listed = keyEntriesOf(readKeyIndex(keyIndexFilePath()), route)
+      if (listed.length === 0 && enabledRefOf(providersOf()[route]) === undefined) return undefined
+      return []
+    }
     const ordered = keysForModel(
       scopes.map(scope => ({ ref: scope.ref, value: '', models: scope.models })),
       model,
@@ -1734,8 +1724,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     // Resolve every reference in parallel (this sits on the request hot path:
     // sequential IPC per key would stack latency per key) and keep the planned
     // order; a reference whose value the store cannot confirm resolves to
-    // undefined and is skipped, leaving the remaining keys — and, if none
-    // resolve, the adapter's own single-key path — to serve.
+    // undefined and is skipped. Neither seam reuses the seat if none resolve.
     const credentials = ctx.get('credentials') as CredentialsService | undefined
     const values = await Promise.all(ordered.map(async candidate => {
       try {
@@ -1747,7 +1736,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     const candidates: KeyCandidate[] = []
     for (let index = 0; index < ordered.length; index += 1) {
       const value = values[index]
-      if (value === undefined) continue
+      if (!value) continue
       const candidate = ordered[index]
       const scope = scopes.find(entry => entry.ref === candidate.ref)
       const resolved: KeyCandidate = { ref: candidate.ref, value, models: candidate.models }
@@ -2837,14 +2826,27 @@ export function apply(ctx: Context, config: Config = {}): void {
                     ),
                   indexFile,
                 )
+              } else if (op === 'reorder') {
+                const document = readKeyIndex(indexFile)
+                const seat = enabledNow()
+                const listed = keyEntriesOf(document, route)
+                const entries = seat !== undefined && !listed.some(entry => entry.ref === seat)
+                  ? [...listed, { ref: seat }] : [...listed]
+                const refs = isRecord(body) && Array.isArray(body['refs']) ? body['refs'] : []
+                if (refs.length !== entries.length || new Set(refs).size !== refs.length
+                  || refs.some(ref => typeof ref !== 'string' || !entries.some(entry => entry.ref === ref))) {
+                  refuse('key order must contain every listed reference exactly once')
+                  return
+                }
+                updateKeyIndex(current => ({ ...current, providers: {
+                  ...current.providers, [route]: refs.map(ref => entries.find(entry => entry.ref === ref)!),
+                } }), indexFile)
               } else if (op === 'enable') {
                 // Switch one key into or out of the routing pool (the circular
                 // check on each row). Everything else about the key — label,
                 // scope, protocol pin — stays, so switching it back on restores
-                // exactly what it served. The last enabled key cannot be
-                // switched off: an empty pool would send the request down the
-                // adapter's own single-key path, which signs with the very key
-                // the user just switched off.
+                // exactly what it served. Keep at least one enabled, stored
+                // credential so a missing-value row cannot strand the route.
                 const document = readKeyIndex(indexFile)
                 const known = ref !== undefined && (hasKeyEntry(document, route, ref) || ref === enabledNow())
                 if (ref === undefined || !known) {
@@ -2856,11 +2858,12 @@ export function apply(ctx: Context, config: Config = {}): void {
                   const listed = keyEntriesOf(document, route)
                   const seat = enabledNow()
                   const others = listed.filter(entry => entry.ref !== ref && entry.disabled !== true)
+                  const configured = await credentialConfigured(credentials, [...others.map(entry => entry.ref), ...(seat === undefined ? [] : [seat])], CREDENTIAL_IPC_BUDGET_MS)
                   // The unlisted seat (the profile's own reference) stays a
                   // fallback key — unless it is the one being switched off.
                   const seatRemains =
-                    seat !== undefined && seat !== ref && !listed.some(entry => entry.ref === seat)
-                  if (others.length === 0 && !seatRemains) {
+                    seat !== undefined && seat !== ref && !listed.some(entry => entry.ref === seat) && configured[seat] === true
+                  if (!others.some(entry => configured[entry.ref] === true) && !seatRemains) {
                     refuse('the last enabled key cannot be switched off')
                     return
                   }
@@ -3002,8 +3005,8 @@ export function apply(ctx: Context, config: Config = {}): void {
                 // The key panel's 自动探测 button: ask every switched-on key of
                 // a multi-key route what its own listing advertises, and write
                 // what each key actually serves within the route's declared set
-                // — a scope when it carries part of it, a switched-off row when
-                // it carries none of it, nothing when it carries all of it. A
+                // — a scope when it carries part of it, catch-all when the
+                // catalog has no intersection or carries all of it. A
                 // route with a single switched-on key has nothing to divide —
                 // one key serves whatever it serves — so the refusal says so
                 // instead of running a sweep that can only confirm what the row
@@ -3111,7 +3114,7 @@ export function apply(ctx: Context, config: Config = {}): void {
               })
               return
             }
-            // Only the FIRST key of the provider is asked for a balance.
+            // Only the first enabled, resolvable key is asked for a balance.
             // Further keys may resolve to different upstream accounts, but the
             // row shows one amount per provider, so asking them would multiply
             // traffic for values nobody sees. A route whose key list is empty
@@ -3119,11 +3122,21 @@ export function apply(ctx: Context, config: Config = {}): void {
             // route with no key at all still gets the call, because some
             // balance endpoints are public.
             const credentials = ctx.get('credentials') as CredentialsService | undefined
-            const ref = keyEntriesOf(document, route)[0]?.ref ?? enabledRefOf(profile)
+            const listed = keyEntriesOf(document, route)
+            const seat = enabledRefOf(profile)
+            const activeRefs = listed.filter(entry => entry.disabled !== true).map(entry => entry.ref)
+            if (seat !== undefined && !listed.some(entry => entry.ref === seat)) activeRefs.push(seat)
             let apiKey: string | undefined
-            if (ref !== undefined) {
+            if (listed.length > 0 || seat !== undefined) {
               try {
-                apiKey = await resolveCredential(credentials, ref)
+                for (const candidate of activeRefs) {
+                  const value = await resolveCredential(credentials, candidate)
+                  if (value) { apiKey = value; break }
+                }
+                if (apiKey === undefined) {
+                  sendJson(res, 400, { ok: false, configured: true, error: 'no enabled API key with a stored value' })
+                  return
+                }
               } catch {
                 sendJson(res, 502, {
                   ok: false,

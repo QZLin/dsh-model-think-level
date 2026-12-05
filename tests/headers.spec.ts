@@ -868,15 +868,14 @@ describe('multi-key request signing and failover', () => {
     expect(sent[1]?.headers.get('anthropic-version')).toBe('2023-06-01')
   })
 
-  it('sends exactly once when the resolver yields no key, leaving the request as the SDK made it', async () => {
+  it('refuses an empty managed pool without sending the original seat credential', async () => {
     install(routeWithKeys([]))
-    await globalThis.fetch('https://relay.example.com/v1/chat/completions', {
+    await expect(globalThis.fetch('https://relay.example.com/v1/chat/completions', {
       method: 'POST',
       headers: { authorization: 'Bearer route-default' },
       body: JSON.stringify({ model: 'glm-4' }),
-    })
-    expect(sent).toHaveLength(1)
-    expect(sent[0]?.headers.get('authorization')).toBe('Bearer route-default')
+    })).rejects.toThrow('No enabled API key')
+    expect(sent).toHaveLength(0)
   })
 
   it('lets a caller that composes its own credential bypass key routing', async () => {
