@@ -46,7 +46,7 @@ dsh plugin add dsh-model-think-level
 
 ```sh
 git clone <repo> && cd dsh-model-think-level
-npm ci && npm run build
+pnpm install --frozen-lockfile && pnpm run build
 dsh plugin add .
 ```
 
@@ -268,8 +268,8 @@ Item 'fc_04e5…' of type 'function_call' was provided without its required 'rea
 
 ## 开发与验证
 
-使用 Node.js `^22.19.0 || >=24`。依次运行 `npm ci`、`npm run typecheck`、`npm test`、`npm run build`、`npm run check:package`。测试最多并行 4 个 worker，控制 DOM 测试的内存占用；仍用 Vitest 默认超时。
+使用 Node.js `^22.19.0 || >=24` 和 pnpm `12.29.0`。依次运行 `pnpm install --frozen-lockfile`、`pnpm run typecheck`、`pnpm test`、`pnpm run build`、`pnpm run check:package`。测试最多并行 4 个 worker，控制 DOM 测试的内存占用；仍用 Vitest 默认超时。
 
 `check:package` 检查 npm 实际打包清单里的入口、截图和声明文件依赖——`files` 里每一项都必须命中文件，README 里的每张相对路径图片和 `screenshots.json` 里的每一张都必须真的在包里。CI 与发布流程都会执行。类型声明引用的 DSH 可选 peer 由宿主开发环境提供，不会自动安装额外宿主插件。
 
-更新模型知识表后，可运行 `npm run docs:models` 生成可查阅的模型列表。`node scripts/wire-repro.mjs` 用当前安装的 pi-ai 向本地回显服务发测试请求，不需要供应商凭据。
+更新模型知识表后，可运行 `pnpm run docs:models` 生成可查阅的模型列表。`node scripts/wire-repro.mjs` 用当前安装的 pi-ai 向本地回显服务发测试请求，不需要供应商凭据。

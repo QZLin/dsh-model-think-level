@@ -18,3 +18,4 @@
 - [0012 — 自动继续不观察、不改写官方重试](0012-auto-continue-ignores-official-retry.md) — 已接受；删除 `provider-retrying` 与官方重试计数、移除官方 `retryPolicy` 入口隐藏，判定只看 `turn/end`，我们发的「继续」才算我们的
 
 - [0013 — 密钥启停、顺序与目录证据分离](0013-key-state-order-and-catalog-evidence.md) — 已接受；空池拒绝原签名、余额过滤启停、范围不插队、目录零交集不自动关闭、密钥拖动与键盘排序
+- [0014 — DeepSeek Harness 0.3.0-rc.2 兼容性](0014-deepseek-harness-0-3-0-rc-2-compatibility.md) — 已接受；开发依赖升级至 0.3.0-rc.2，peer 范围新增该宿主版本并继续兼容旧宿主，仓库统一使用 pnpm

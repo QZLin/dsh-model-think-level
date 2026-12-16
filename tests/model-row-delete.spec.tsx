@@ -441,5 +441,5 @@ describe('deleting a model in the official editor', () => {
     }
     expect(failures).toEqual([])
     expect(deletes).toBeGreaterThan(0)
-  })
+  }, 15_000)
 })

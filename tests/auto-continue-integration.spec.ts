@@ -56,8 +56,8 @@ interface RealSession {
     subagent: unknown
   }
   subscribe(fn: () => void): () => void
-  prompt(content: readonly { type: 'text'; text: string }[], mode: 'queue' | 'steer'): Promise<{ ok: boolean }>
-  beginSubmission(input: { text: string; attachments: readonly never[]; mode?: string }): { requestId: string }
+  prompt(content: readonly { type: 'text'; text: string }[], mode: 'queue' | 'steer', signal?: AbortSignal, requestId?: string): Promise<{ ok: boolean }>
+  beginSubmission(input: { text: string; attachments: readonly never[]; mode?: string }): { requestId: string; abandon(): void }
   handleRunning(running: boolean): void
 }
 
@@ -76,9 +76,10 @@ let real: { Session: new (sessionId: string, remote: unknown, options?: { addres
 function loadRealSessionClass(): typeof real extends undefined ? never : NonNullable<typeof real>['Session'] {
   if (real !== undefined) return real.Session
   const source = readFileSync(BUNDLE_PATH, 'utf8')
-  const marker = '\t\treturn module.exports;'
-  if (!source.includes(marker)) throw new Error('session bundle: export tail not found; the surgery needs revisiting')
-  const patched = source.replace(marker, '\t\texports.Session = Session;\n' + marker)
+  const marker = 'return module.exports'
+  const exportAt = source.lastIndexOf(marker)
+  if (exportAt < 0) throw new Error('session bundle: export tail not found; the surgery needs revisiting')
+  const patched = source.slice(0, exportAt) + 'exports.Session=Session;' + source.slice(exportAt)
   const anchor = createRequire(pathToFileURL(BUNDLE_PATH))
   // The carrier (gateway) is not installed outside the harness; the Session
   // paths exercised here never construct its streams, so stubs suffice.
@@ -470,7 +471,7 @@ describe('auto-continue against the real session stack', () => {
     expect(harness.runner.status()).toMatchObject({ phase: 'sent', consecutive: 2, nextSendAt: 0 })
   })
 
-  it('holds off while a real beginSubmission echo is pending', async () => {
+  it('holds off while an accepted submission echo awaits reconciliation', async () => {
     const harness = makeHarness('sess-1')
     disposer = harness.runner.dispose
     harness.setCurrent('sess-1')
@@ -478,11 +479,13 @@ describe('auto-continue against the real session stack', () => {
     harness.session.handleRunning(true)
     await vi.advanceTimersByTimeAsync(1_100)
     openHistory(harness)
-    // The user typed a new message; the local echo is pending admission.
-    harness.session.beginSubmission({ text: '等等，换个思路', attachments: [] })
+    // The Host has accepted a new message, but its event has not reconciled the echo yet.
+    const submission = harness.session.beginSubmission({ text: '等等，换个思路', attachments: [] })
+    await harness.session.prompt([{ type: 'text', text: '等等，换个思路' }], 'queue', undefined, submission.requestId)
     expect(harness.session.getSnapshot().pendingSubmissions).toHaveLength(1)
+    expect(harness.prompts).toHaveLength(1)
     await failTurn(harness, 1, { kind: 'error', error: { message: 'died', code: 'TRANSPORT' } })
-    expect(harness.prompts).toHaveLength(0)
+    expect(harness.prompts).toHaveLength(1)
   })
 
   it('counts a real prompt refusal toward the streak and surfaces promptError', async () => {

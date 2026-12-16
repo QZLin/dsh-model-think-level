@@ -31,15 +31,16 @@ function fixture() {
     ['README.md', '![example](./docs/image.png)'],
     ['docs/image.png', 'fixture'],
   ])
-  const run = (omitted: string[] = [], manifestPrefix = '') => {
+  const run = (omitted: string[] = [], manifestPrefix = '', format: 'npm' | 'pnpm' = 'npm') => {
     writeFileSync(join(directory, 'package.json'), JSON.stringify(pkg))
     writeFileSync(join(directory, 'screenshots.json'), JSON.stringify(['docs/image.png']))
     for (const [name, content] of files) {
       mkdirSync(dirname(join(directory, name)), { recursive: true })
       writeFileSync(join(directory, name), content)
     }
-    const manifest = [{ name: pkg.name, version: pkg.version,
-      files: [...files.keys()].filter(name => !omitted.includes(name)).map(path => ({ path })) }]
+    const packed = { name: pkg.name, version: pkg.version,
+      files: [...files.keys()].filter(name => !omitted.includes(name)).map(path => ({ path })) }
+    const manifest = format === 'pnpm' ? packed : [packed]
     writeFileSync(join(directory, 'manifest.json'), manifestPrefix + JSON.stringify(manifest))
     const result = spawnSync(process.execPath, [checker, 'manifest.json'], { cwd: directory, stdio: 'ignore' })
     if (result.error) throw result.error
@@ -75,6 +76,11 @@ describe('published package validation', () => {
     // npm >= 10.9 writes prepare-script stdout into the redirected manifest.
     const { run } = fixture()
     expect(run([], 'built lib/index.js\n\n> package-check-fixture@1.0.0 prepare\n> tsc -p tsconfig.build.json\n\n')).toBe(0)
+  })
+
+  it('accepts pnpm pack object manifests', () => {
+    const { run } = fixture()
+    expect(run([], '', 'pnpm')).toBe(0)
   })
 
   it('rejects stale allowlist entries and leaked scratch files', () => {

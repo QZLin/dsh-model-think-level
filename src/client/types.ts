@@ -1,7 +1,7 @@
 /**
  * Wire-surface types the browser half consumes: the settings Remote faces and
- * the pure seam the effort editor needs. The compilation baseline is the
- * 0.1.7-alpha.1 kernel line; runtime probes retain the 0.1.5/0.1.6 settings
+ * the pure seam the effort editor needs. The compilation baseline is
+ * DeepSeek Harness 0.3.0-rc.2; runtime probes retain the 0.1.5/0.1.6 settings
  * scope and the older-kernel compat downgrade as fallbacks:
  * the browser talks to the generated Typert
  * `ctx.remote.settings` stub — `describe()` takes no argument, `mutate` takes
@@ -10,17 +10,18 @@
  * `settings/rejected` / `gateway/*`.
  *
  * The vocabulary views come from the official re-exports (`SettingsNamespaceView`
- * / `SettingsPathOpView` / `SettingsDescribeValue`; the model-directory types
+ * / `SettingsPathOpView` / `SettingsDescribeValue`; the model directory from
+ * `@deepseek-ai/dsh-client-ui-model-selection/client` and session selection
  * from `@deepseek-ai/dsh-api-session-controller/types`), so a kernel change to
  * those shapes shows up at typecheck rather than at runtime. The answer
  * envelope is declared structurally — the official `RemoteResult` folds the
  * typert-wide `RemoteErrorDetailsMap` merges, whose consumer-side declarations
- * live in the settings-controller package; pinning that package here would
- * widen the plugin's type graph for one refusal shape.
+ * live in the settings-controller package; its catalog types are a peer for
+ * the model-directory declarations, while the result envelope stays local.
  *
  * @module dsh-model-think-level/types
  */
-import type { ModelProviderGroup, ModelReasoning, ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types';
+import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types';
 import type { SettingsDescribeValue, SettingsNamespaceView, SettingsPathOpView } from '@deepseek-ai/dsh-api-remotes/client';
 import type { ModelDirectory, ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client';
 import type { CompatSuggestion, InputModalities, InputSource, ReasoningEfforts, ThinkingLevel } from '../knowledge.js';
@@ -175,10 +176,10 @@ export interface SlotRegistrarFace {
     [extra: string]: unknown;
   }, component: unknown): () => void;
 }
-/** One effort level exactly as the owning adapter advertised it. */
-export type EffortLevelLike = ModelReasoning['efforts'][number];
 /** One provider group of directory models. */
-export type DirectoryGroupLike = ModelProviderGroup;
+export type DirectoryGroupLike = ModelDirectoryState['groups'][number];
+/** One effort level exactly as the owning adapter advertised it. */
+export type EffortLevelLike = NonNullable<DirectoryGroupLike['models'][number]['reasoning']>['efforts'][number];
 /** The selection the host reports for the next assembled step. */
 export type DirectoryCurrentLike = ModelSelection;
 /** The directory snapshot both selection entries render from. */

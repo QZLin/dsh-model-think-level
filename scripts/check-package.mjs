@@ -1,25 +1,27 @@
-/** Check what npm will ship, after a successful build. No registry access required. */
+/** Check what pnpm will ship, after a successful build. No registry access required. */
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
 const manifestPath = process.argv[2]
-if (!manifestPath) throw new Error('Usage: npm run check:package (build first)')
+if (!manifestPath) throw new Error('Usage: pnpm run check:package (build first)')
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
-// npm >= 10.9 runs the `prepare` script even under `--ignore-scripts` (npm/cli
-// regression), and the redirect in the check:package script captures that
-// stdout ahead of the pack manifest. Recover the JSON: npm prints the manifest
-// last, so try every line that opens an array, starting from the bottom.
+// Ignore any lifecycle output before the pnpm pack manifest.
 const raw = readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, '')
-const starts = [...raw.matchAll(/^\[/gm)].map(match => match.index)
-let packs
-for (let index = starts.length - 1; index >= 0 && packs === undefined; index--) {
-  try { packs = JSON.parse(raw.slice(starts[index])) } catch { /* not the manifest; try an earlier start */ }
+let manifest
+try {
+  manifest = JSON.parse(raw)
+} catch {
+  const starts = [...raw.matchAll(/^[\[{]/gm)].map(match => match.index)
+  for (let index = starts.length - 1; index >= 0 && manifest === undefined; index--) {
+    try { manifest = JSON.parse(raw.slice(starts[index])) } catch { /* not the manifest; try an earlier start */ }
+  }
 }
-if (packs === undefined) throw new Error(`No pack manifest JSON found in ${manifestPath} (did npm pack run?)`)
-if (packs.length !== 1 || packs[0].name !== pkg.name || packs[0].version !== pkg.version) {
+if (manifest === undefined) throw new Error(`No pack manifest JSON found in ${manifestPath} (did pnpm pack run?)`)
+const packed = Array.isArray(manifest) ? manifest[0] : manifest
+if (!packed || packed.name !== pkg.name || packed.version !== pkg.version || !Array.isArray(packed.files)) {
   throw new Error('Package manifest does not match the current package name/version')
 }
-const shipped = new Set(packs[0].files.map(file => file.path))
+const shipped = new Set(packed.files.map(file => file.path))
 const failures = []
 const requireFile = (file, origin) => {
   const normalized = file.replace(/^\.\//, '')

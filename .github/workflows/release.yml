@@ -27,16 +27,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-      # .npmrc pins legacy-peer-deps=true (see ci.yml); `npm ci` also runs the
-      # `prepare` script, so a broken build fails before publish.
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run check:package
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies
+      - run: pnpm run typecheck
+      - run: pnpm test
+      - run: pnpm run build
+      - run: pnpm run check:package
       - name: Guard the publish credential
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -53,11 +56,11 @@ jobs:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           NPMRC="$(mktemp)"
+          trap 'rm -f "$NPMRC"' EXIT
           printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$NPMRC"
-          NPM_CONFIG_USERCONFIG="$NPMRC" npm whoami --registry https://registry.npmjs.org/ > /tmp/npm-user 2>&1 \
+          pnpm --npmrc-auth-file "$NPMRC" whoami --registry https://registry.npmjs.org/ > /tmp/npm-user 2>&1 \
             || { echo "::error::NPM_TOKEN was rejected by npm: $(cat /tmp/npm-user)"; exit 1; }
           echo "Authenticated on npm as: $(cat /tmp/npm-user)"
-          rm -f "$NPMRC"
       # The plugin market renders the GitHub Release body verbatim, so a tag
       # without a committed body would ship a one-line compare link to users.
       # This runs before the publish: a thin body fails here, npm stays clean,
@@ -86,9 +89,10 @@ jobs:
       - name: Publish to npm
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_USERCONFIG: /tmp/publish.npmrc
         run: |
-          printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > /tmp/publish.npmrc
+          NPMRC="$(mktemp)"
+          trap 'rm -f "$NPMRC"' EXIT
+          printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$NPMRC"
           # The tag must equal v${package.json.version}: publishing a version
           # the tag does not name would divorce the release page from npm.
           PKG_VERSION="$(node -p "require('./package.json').version")"
@@ -96,8 +100,7 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match package.json version v$PKG_VERSION"
             exit 1
           fi
-          npm publish --registry https://registry.npmjs.org/ --tag latest
-          rm -f /tmp/publish.npmrc
+          pnpm --npmrc-auth-file "$NPMRC" publish --registry https://registry.npmjs.org/ --tag latest
       - name: Create the GitHub release for the pushed tag
         env:
           GH_TOKEN: ${{ github.token }}
