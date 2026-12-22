@@ -621,4 +621,37 @@ describe('auto-adapt seat feedback', () => {
     // own constant, so the sheet is never the one keeping the bubble up.
     expect(STYLES).toContain('calc(var(--bre-note-hold, 3000ms) - 400ms)')
   })
+
+  it('discovers and seats into DSH 0.3 FoldSection model catalogs', () => {
+    const card = document.createElement('div')
+    card.innerHTML = `
+      <section class="jrmgQW_fold" aria-label="模型">
+        <div class="jrmgQW_foldHead">
+          <button type="button" class="jrmgQW_foldToggle">模型</button>
+          <span class="jrmgQW_foldActions">
+            <button type="button" class="jrmgQW_secondaryButton">获取可用模型</button>
+          </span>
+        </div>
+        <div class="jrmgQW_foldBody">
+          <div class="jrmgQW_modelList"></div>
+          <button type="button" class="jrmgQW_addModelButton">添加模型</button>
+        </div>
+      </section>
+      <section class="jrmgQW_fold" aria-label="高级设置">
+        <div class="jrmgQW_foldHead">
+          <button type="button" class="jrmgQW_foldToggle">高级设置</button>
+        </div>
+        <div class="jrmgQW_foldBody" hidden>
+          <input aria-label="API 地址" />
+        </div>
+      </section>
+    `
+    document.body.append(card)
+    const found = cataloguesOf(card)
+    expect(found).toHaveLength(1)
+    reconcileAutoEffortSeats(card, [{ catalogue: found[0]!, route: 'agentrouter' }], deps)
+    const actions = card.querySelector<HTMLElement>('.jrmgQW_foldActions')!
+    expect(actions.lastElementChild).toBe(seat())
+    expect(seat().getAttribute('data-bre-auto-effort')).toBe('agentrouter')
+  })
 })

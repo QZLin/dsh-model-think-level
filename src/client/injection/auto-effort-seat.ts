@@ -37,13 +37,16 @@ import { setHidden } from './dom.js'
 const SEAT_ATTR = 'data-bre-auto-effort'
 
 /** The card's catalogue, probed by class-name fragment (a CSS-module hash). */
-const CATALOG_PROBE = '[class*="modelCatalog"]'
+const CATALOG_PROBE =
+  '[class*="modelCatalog"], section[class*="fold"]:has([class*="modelList"], [class*="modelEntry"], [class*="addModelButton"])'
 
 /** The catalogue's head row: the strip that carries the fetch link. */
-const HEAD_PROBE = '[class*="modelListHead"]'
+const HEAD_PROBE = '[class*="modelListHead"], [class*="foldHead"]'
 
 /** The host's own link-shaped control, probed the same way. */
 const LINK_PROBE = 'button[class*="linkButton"]'
+/** 0.3+ `FoldSection` places its trailing action(s) inside `span.foldActions`. */
+const FOLD_ACTIONS_PROBE = '[class*="foldActions"]'
 
 /**
  * The seat's class.
@@ -183,15 +186,17 @@ export function reconcileAutoEffortSeats(
   const label = deps.t('autoAdaptAll')
   for (const [catalogue, route] of wanted) {
     const head = catalogue.querySelector<HTMLElement>(HEAD_PROBE) ?? catalogue
+    const foldActions = head.querySelector<HTMLElement>(FOLD_ACTIONS_PROBE)
+    const host = foldActions ?? head
     const seat = head.querySelector<HTMLButtonElement>(`[${SEAT_ATTR}]`) ?? createSeat()
     seatDeps.set(seat, deps)
     // Beside the host's own link when the head renders one (the control the
     // user already reaches for), else at the head's end.
-    const anchor = lastLink(head)
+    const anchor = foldActions === null ? lastLink(head) : lastActionButton(foldActions)
     if (anchor !== null) {
       if (anchor.nextElementSibling !== seat) anchor.after(seat)
-    } else if (head.lastElementChild !== seat) {
-      head.append(seat)
+    } else if (host.lastElementChild !== seat) {
+      host.append(seat)
     }
     syncSeat(seat, route, label)
   }
@@ -246,6 +251,12 @@ export function teardownAutoEffortSeats(): void {
 function lastLink(head: HTMLElement): HTMLElement | null {
   const links = Array.from(head.querySelectorAll<HTMLElement>(LINK_PROBE))
   return links.length === 0 ? null : links[links.length - 1]
+}
+
+/** The 0.3+ `foldActions` container's last host button (excludes our own seat). */
+function lastActionButton(actions: HTMLElement): HTMLElement | null {
+  const buttons = Array.from(actions.querySelectorAll<HTMLElement>(`button:not([${SEAT_ATTR}])`))
+  return buttons.length === 0 ? null : buttons[buttons.length - 1]
 }
 
 function createSeat(): HTMLButtonElement {

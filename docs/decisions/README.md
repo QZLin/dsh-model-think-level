@@ -5,17 +5,18 @@
 ## 索引
 
 - [0001 — 模型显示状态的文件赢家与同步交接](0001-model-order-sync-handoff.md) — 已接受
-- [0002 — 请求伪装与旧话题恢复跟着 dsh-webdav 走：文件改名与自声明](0002-syncable-request-camouflage-and-topic-recovery.md) — 已接受；`camouflage.json` 与改名后的 `topic-recovery.json` 进 `dsh.webdavSync.configFiles`；`history` 段被同步层拒绝，故改名并在读取时从旧 `history-compat.json` 迁移，同源路由名不变；自动继续仍只在 localStorage
+- [0002 — 请求伪装与旧话题恢复跟着 dsh-webdav 走：文件改名与自声明](0002-syncable-request-camouflage-and-topic-recovery.md) — 部分已废弃（`camouflage.json` 同步继续有效；旧话题恢复与自动继续已由 [0015](0015-remove-retries-and-dsh-0-3-models-page-ui.md) 移除）
 - [0003 — 生图模型只从宿主实时设置派生，文件只保存偏好与诊断](0003-live-image-configuration-source.md) — 已接受；所有入口使用实时 descriptor，version 3 文件不再保存可执行模型目录
 - [0004 — 发布正文从本地草稿改为随仓库提交](0004-release-notes-must-be-committed.md) — 已接受；移除 `.gitignore` 对 `.github/releases/` 的排除并提交既有正文，`release.yml` 发布前校验正文，去掉 `--generate-notes` 回退，补写历史走 `sync-release-notes.yml`
-- [0005 — 旧话题恢复同时覆盖拆开的 `fc_`/`rs_` 项对](0005-history-recovery-covers-split-item-pairs.md) — 已接受；把 `provided without its required … reasoning` 并入识别集合，与资源拒绝共用一条降级阶梯
-- [0006 — 自动继续的状态行改版与后台链条](0006-auto-continue-chip-and-background-chain.md) — 已接受；chip 改为「动词 + 倒计时环 + 弱化次数」；链条改为按会话持有，切走会话/最小化不再取消已决定的那一发，后台失败也会继续接管，空闲链按会话回收
-- [0007 — 会话页两条轮询的「无事可做」快路径](0007-dom-poll-cost-guards.md) — 已接受；失败列表为空时 `decorate()` 不扫文档，单 dock 且 chip 已就位时 `ensure()` 不重新解析锚点，消除打字路径上的全文档扫描与强制布局
-- [0008 — 自动继续显式持有会话引用，后台巡检不依赖当前页面](0008-auto-continue-owns-session-references.md) — 已接受；正式 retain 保活、运行会话发现、全链巡检、代际守卫与全局取消
-- [0009 — 自动继续与供应商重试分层、限额与隐藏入口](0009-auto-continue-retry-boundaries.md) — 已接受；区分官方重试与轮后自动继续、指数退避与有限预算。观察官方重试与隐藏入口部分已被 0012 取代，预算与退避决策继续有效
+- [0005 — 旧话题恢复同时覆盖拆开的 `fc_`/`rs_` 项对](0005-history-recovery-covers-split-item-pairs.md) — 已废弃（随 [0015](0015-remove-retries-and-dsh-0-3-models-page-ui.md) 移除旧话题恢复）
+- [0006 — 自动继续的状态行改版与后台链条](0006-auto-continue-chip-and-background-chain.md) — 已废弃（随 [0015](0015-remove-retries-and-dsh-0-3-models-page-ui.md) 移除自动继续）
+- [0007 — 会话页两条轮询的「无事可做」快路径](0007-dom-poll-cost-guards.md) — 部分已废弃（失败详情 `decorate()` 快路径继续有效；自动继续 chip 部分随 [0015](0015-remove-retries-and-dsh-0-3-models-page-ui.md) 移除）
+- [0008 — 自动继续显式持有会话引用，后台巡检不依赖当前页面](0008-auto-continue-owns-session-references.md) — 已废弃（随 [0015](0015-remove-retries-and-dsh-0-3-models-page-ui.md) 移除自动继续）
+- [0009 — 自动继续与供应商重试分层、限额与隐藏入口](0009-auto-continue-retry-boundaries.md) — 已废弃（随 [0015](0015-remove-retries-and-dsh-0-3-models-page-ui.md) 移除自动继续）
 - [0010 — 切换 Wire 协议时协议专属 compat 随同一次写入自动清理](0010-protocol-switch-compat-cleanup-in-write.md) — 已接受；在 `ctx.remote.settings` 上加可拆卸写 seam，把 `stripForeignCompat` 并入卡片自己那次 mutate，避免内核 `resolveModelCompat` 在保存时拒绝整条路由
-- [0011 — 自动继续的累计时限不跨会话恢复复活](0011-auto-continue-duration-restore.md) — 已接受；冷恢复时作废超过 `maxChainMinutes` 的 `startedAt`，仍保留次数与请求预算防绕过，停止/开关语义不变
-- [0012 — 自动继续不观察、不改写官方重试](0012-auto-continue-ignores-official-retry.md) — 已接受；删除 `provider-retrying` 与官方重试计数、移除官方 `retryPolicy` 入口隐藏，判定只看 `turn/end`，我们发的「继续」才算我们的
+- [0011 — 自动继续的累计时限不跨会话恢复复活](0011-auto-continue-duration-restore.md) — 已废弃（随 [0015](0015-remove-retries-and-dsh-0-3-models-page-ui.md) 移除自动继续）
+- [0012 — 自动继续不观察、不改写官方重试](0012-auto-continue-ignores-official-retry.md) — 已废弃（随 [0015](0015-remove-retries-and-dsh-0-3-models-page-ui.md) 移除自动继续）
 
 - [0013 — 密钥启停、顺序与目录证据分离](0013-key-state-order-and-catalog-evidence.md) — 已接受；空池拒绝原签名、余额过滤启停、范围不插队、目录零交集不自动关闭、密钥拖动与键盘排序
-- [0014 — DeepSeek Harness 0.3.0-rc.2 兼容性](0014-deepseek-harness-0-3-0-rc-2-compatibility.md) — 已接受；开发依赖升级至 0.3.0-rc.2，peer 范围新增该宿主版本并继续兼容旧宿主，仓库统一使用 pnpm
+- [0014 — DeepSeek Harness 0.3.0-rc.2 兼容性](0014-deepseek-harness-0-3-0-rc-2-compatibility.md) — 部分已取代（统一使用 pnpm 继续有效；旧版 0.1/0.2 宿主范围声明已由 [0015](0015-remove-retries-and-dsh-0-3-models-page-ui.md) 收敛为 `^0.3.0-0`）
+- [0015 — 移除插件内置重试/恢复机制并适配 DSH 0.3 模型页 DOM](0015-remove-retries-and-dsh-0-3-models-page-ui.md) — 已接受；移除自动继续、旧话题恢复与多密钥失败换密钥重试/冷却；适配 DSH 0.3 `FoldSection`、只读 `ApiKeyInput`、折叠 `ModelRow`、`SegmentedControl` 与 `modelGrip`，并将 DSH 宿主版本要求收敛为 `^0.3.0-0`

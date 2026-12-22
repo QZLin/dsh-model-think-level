@@ -503,3 +503,49 @@ describe('modelListMutation — the guard for the synchronous order pass', () =>
     burst.stop()
   })
 })
+
+describe('DSH 0.3 native modelGrip coexistence', () => {
+  it('stands down when the official list renders its own modelGrip handles', async () => {
+    const { reconcileModelOrder, createModelOrderState } = await import('../src/client/injection/model-order-drag.js')
+    const root = document.createElement('div')
+    root.innerHTML = `
+      <ul class="rows">
+        <li class="rowCard" data-bre-row-provider="aliyun">
+          <div class="modelList">
+            <div class="modelEntry">
+              <div class="modelRow">
+                <span class="jrmgQW_modelGrip"></span>
+                <button type="button" aria-label="Model options 1"><span class="jrmgQW_modelSummaryId">qwen-max</span></button>
+              </div>
+            </div>
+          </div>
+        </li>
+      </ul>
+    `
+    document.body.appendChild(root)
+    reconcileModelOrder(
+      root,
+      {
+        t: key => key,
+        labels: () => ({
+          capacity: ['Model options'],
+          modelId: ['Model ID'],
+          modelName: ['Display name'],
+          routeId: ['Provider ID'],
+          baseUrl: ['Base URL'],
+          apiProtocol: ['API protocol'],
+          apply: ['Apply'],
+          cancel: ['Cancel'],
+          editProvider: ['Edit {provider}'],
+          inputImage: ['Image'],
+          contextWindow: ['Context window'],
+          maxOutput: ['Max output'],
+          addModel: ['Add model'],
+        }),
+      },
+      createModelOrderState(),
+    )
+    expect(root.querySelectorAll('.bre-drag-grip')).toHaveLength(0)
+    expect(root.querySelectorAll('.bre-model-grid')).toHaveLength(0)
+  })
+})

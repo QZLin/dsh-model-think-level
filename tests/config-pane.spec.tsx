@@ -16,15 +16,7 @@ import { STYLES } from '../src/client/styles.js'
 import { zh } from '../src/client/locales.js'
 import { IMAGE_CONFIG_PATH } from '../src/constants.js'
 import type { RemoteApi } from '../src/client/types.js'
-import {
-  AUTO_CONTINUE_CONFIG_KEY, DEFAULT_AUTO_CONTINUE_CONFIG, autoContinueConfig,
-  setAutoContinueConfig, setAutoContinueEnabled,
-} from '../src/client/auto-continue-pref.js'
-import { DEFAULT_AUTO_CONTINUE_POLICY } from '../src/client/auto-continue-rules.js'
-
-const cfg = (waitSeconds: number, maxRetries: number): unknown => ({
-  waitSeconds, maxRetries, backoff: true, maxChainMinutes: 30, maxRequests: 36, policy: DEFAULT_AUTO_CONTINUE_POLICY,
-})
+import { setErrorDetailEnabled } from '../src/client/error-detail-pref.js'
 
 /** The config the host answers a GET with. */
 const CONFIG_VIEW = {
@@ -91,8 +83,7 @@ const mountedRoots = new Set<Root>()
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  setAutoContinueEnabled(false)
-  setAutoContinueConfig(DEFAULT_AUTO_CONTINUE_CONFIG)
+  setErrorDetailEnabled(true)
   // The transport caches the last GET so the pane can paint instantly; a test
   // must start without another test's snapshot.
   clearImageConfigCache()
@@ -133,23 +124,6 @@ async function expand(): Promise<void> {
   const head = document.querySelector<HTMLButtonElement>('.bre-config-expand')!
   await act(async () => { head.click() })
   await flush()
-}
-
-function autoCard(): Element {
-  return [...document.querySelectorAll('.bre-config-card')]
-    .find(node => node.querySelector('.bre-config-card-title')!.textContent === 'autoContinueSectionTitle')!
-}
-
-async function editNumber(input: HTMLInputElement, value: string, enter = false): Promise<void> {
-  await act(async () => {
-    input.focus()
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-  await act(async () => {
-    if (enter) input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    else input.blur()
-  })
 }
 
 function deferredImageWrites(): {
@@ -715,216 +689,28 @@ describe('ConfigPane', () => {
     expect(document.body.textContent).toContain('boom')
   })
 
-  it('expands auto-continue into labelled wait and retry controls', async () => {
+  it('hosts the image and failure-detail cards without auto-continue', async () => {
     const { api } = fakeApi({})
     mountPane(api, () => {})
     await flush()
-    const card = autoCard()
-    const head = card.querySelector<HTMLButtonElement>('.bre-config-expand')!
-    const sw = card.querySelector<HTMLInputElement>('.bre-config-switch-input')!
-    await act(async () => { sw.click() })
-    expect(head.getAttribute('aria-expanded')).toBe('false')
-    expect(card.querySelectorAll('input[type="number"]')).toHaveLength(0)
-    await act(async () => { head.click() })
-    const fields = [...card.querySelectorAll<HTMLInputElement>('input[type="number"]')]
-    expect(fields).toHaveLength(4)
-    expect(fields.map(input => input.value)).toEqual(['2', '5', '30', '36'])
-    expect(fields.map(input => [input.min, input.max, input.step])).toEqual([
-      ['1', '3600', '1'], ['1', '100', '1'], ['1', '1440', '1'], ['1', '1000', '1'],
-    ])
-    expect(fields[0]!.closest('label')!.querySelector('.bre-config-auto-label')!.textContent).toBe('autoContinueWaitLabel')
-    expect(fields[1]!.closest('label')!.querySelector('.bre-config-auto-label')!.textContent).toBe('autoContinueRetriesLabel')
-     expect(fields[2]!.closest('label')!.querySelector('.bre-config-auto-label')!.textContent).toBe('autoContinueChainMinutesLabel')
-     expect(fields[3]!.closest('label')!.querySelector('.bre-config-auto-label')!.textContent).toBe('autoContinueRequestsLabel')
-    expect([...card.querySelectorAll('.bre-config-auto-unit')].map(unit => unit.textContent)).toEqual(['autoContinueSecondsUnit', 'autoContinueRetriesUnit', 'autoContinueChainMinutesUnit', 'autoContinueRequestsUnit'])
-    expect(fields.map(input => input.getAttribute('aria-label'))).toEqual([
-      'autoContinueWaitLabel (autoContinueSecondsUnit)', 'autoContinueRetriesLabel (autoContinueRetriesUnit)', 'autoContinueChainMinutesLabel', 'autoContinueRequestsLabel',
-    ])
-    expect(fields.map(input => input.title)).toEqual(['1–3600 autoContinueSecondsUnit', '1–100 autoContinueRetriesUnit', '1–1440 autoContinueChainMinutesUnit', '1–1000 autoContinueRequestsUnit'])
-    expect(card.querySelector('.bre-config-card-hint')).not.toBeNull()
-    expect(card.textContent).not.toContain('autoContinueDescription')
-    expect(card.textContent).not.toContain('autoContinueConfigHint')
-  })
-
-  it('saves wait and retry values on blur or Enter and keeps them when folded or disabled', async () => {
-    const { api } = fakeApi({})
-    const { root } = mountPane(api, () => {})
-    await flush()
-    let card = autoCard()
-    await act(async () => { card.querySelector<HTMLButtonElement>('.bre-config-expand')!.click() })
-    let fields = [...card.querySelectorAll<HTMLInputElement>('input[type="number"]')]
-    await editNumber(fields[0]!, '12')
-    await editNumber(fields[1]!, '3', true)
-    expect(autoContinueConfig()).toEqual(cfg(12, 3))
-    expect(JSON.parse(window.localStorage.getItem(AUTO_CONTINUE_CONFIG_KEY)!)).toEqual(cfg(12, 3))
-    expect(card.querySelector('.bre-config-auto-summary')).toBeNull()
-    expect(fields[0]!.value).toBe('12')
-    await act(async () => {
-      card.querySelector<HTMLButtonElement>('.bre-config-expand')!.click()
-      card.querySelector<HTMLInputElement>('.bre-config-switch-input')!.click()
-      card.querySelector<HTMLInputElement>('.bre-config-switch-input')!.click()
-    })
-    expect(card.querySelectorAll('input[type="number"]')).toHaveLength(0)
-    expect(card.querySelector('.bre-config-auto-summary')!.textContent).toContain('"seconds":12,"count":3')
-    await act(async () => { root.unmount() })
-    mountPane(api, () => {})
-    await flush()
-    card = autoCard()
-    await act(async () => { card.querySelector<HTMLButtonElement>('.bre-config-expand')!.click() })
-    fields = [...card.querySelectorAll<HTMLInputElement>('input[type="number"]')]
-    expect(fields.map(input => input.value)).toEqual(['12', '3', '30', '36'])
-  })
-
-  it('normalizes out-of-range drafts and restores a cleared field instead of losing the setting', async () => {
-    const { api } = fakeApi({})
-    mountPane(api, () => {})
-    await flush()
-    const card = autoCard()
-    await act(async () => { card.querySelector<HTMLButtonElement>('.bre-config-expand')!.click() })
-    const fields = [...card.querySelectorAll<HTMLInputElement>('input[type="number"]')]
-    await editNumber(fields[0]!, '0')
-    await editNumber(fields[1]!, '999')
-    expect(fields.map(input => input.value)).toEqual(['1', '100', '30', '36'])
-    await editNumber(fields[0]!, '5.8')
-    await editNumber(fields[1]!, '')
-    expect(autoContinueConfig()).toEqual(cfg(5, 100))
-    expect(fields.map(input => input.value)).toEqual(['5', '100', '30', '36'])
-  })
-
-  it('saves budget controls and the backoff opt-out', async () => {
-    const { api } = fakeApi({})
-    mountPane(api, () => {})
-    await flush()
-    const card = autoCard()
-    await act(async () => { card.querySelector<HTMLButtonElement>('.bre-config-expand')!.click() })
-    const fields = [...card.querySelectorAll<HTMLInputElement>('input[type="number"]')]
-    await editNumber(fields[2]!, '17')
-    await editNumber(fields[3]!, '24', true)
-    const backoff = card.querySelector<HTMLInputElement>('input[aria-label="autoContinueBackoffLabel"]')!
-    expect(backoff.checked).toBe(true)
-    await act(async () => { backoff.click() })
-    expect(autoContinueConfig()).toMatchObject({ backoff: false, maxChainMinutes: 17, maxRequests: 24 })
-    expect(JSON.parse(window.localStorage.getItem(AUTO_CONTINUE_CONFIG_KEY)!)).toMatchObject({ backoff: false, maxChainMinutes: 17, maxRequests: 24 })
-  })
-
-  it('registers custom codes disabled, enables explicitly, removes and restores them', async () => {
-    const { api } = fakeApi({})
-    mountPane(api, () => {})
-    await flush()
-    const card = autoCard()
-    await act(async () => { card.querySelector<HTMLButtonElement>('.bre-config-expand')!.click() })
-    await act(async () => { card.querySelector<HTMLButtonElement>('.bre-config-trigger-button')!.click() })
-    const input = card.querySelector<HTMLInputElement>('input[aria-label="autoContinueCustomCodes"]')!
-    const add = [...card.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'autoContinueCustomCodeAdd')!
-    const enter = async (value: string): Promise<void> => {
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
-        input.dispatchEvent(new Event('input', { bubbles: true }))
-      })
-      await act(async () => { add.click() })
-    }
-    await enter('__proto__')
-    expect(card.querySelector('[role="alert"]')).not.toBeNull()
-    expect(autoContinueConfig().policy.customCodes).toEqual([])
-    await enter('VENDOR_BUSY')
-    expect(autoContinueConfig().policy.codes.VENDOR_BUSY).toBe(false)
-    const custom = [...card.querySelectorAll<HTMLElement>('.bre-config-code-row')].find(row => row.textContent?.includes('VENDOR_BUSY'))!
-    await act(async () => { custom.querySelector<HTMLInputElement>('input')!.click() })
-    expect(autoContinueConfig().policy.codes.VENDOR_BUSY).toBe(true)
-    const remove = [...card.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.startsWith('autoContinueCustomCodeRemove'))!
-    await act(async () => { remove.click() })
-    expect(autoContinueConfig().policy.customCodes).toEqual([])
-    expect(Object.hasOwn(autoContinueConfig().policy.codes, 'VENDOR_BUSY')).toBe(false)
-    await enter('VENDOR_BUSY')
-    const restore = [...card.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'autoContinueRestore')!
-    await act(async () => { restore.click() })
-    expect(autoContinueConfig().policy).toEqual(DEFAULT_AUTO_CONTINUE_POLICY)
-  })
-
-  it('reflects a synchronized preference update in both controls and the folded summary', async () => {
-    const { api } = fakeApi({})
-    mountPane(api, () => {})
-    await flush()
-    const card = autoCard()
-    await act(async () => { card.querySelector<HTMLButtonElement>('.bre-config-expand')!.click() })
-    await act(async () => { setAutoContinueConfig({ waitSeconds: 25, maxRetries: 8 }) })
-    expect([...card.querySelectorAll<HTMLInputElement>('input[type="number"]')].map(input => input.value)).toEqual(['25', '8', '30', '36'])
-    await act(async () => { card.querySelector<HTMLButtonElement>('.bre-config-expand')!.click() })
-    expect(card.querySelector('.bre-config-card-hint')!.textContent).toContain('25')
-    expect(card.querySelector('.bre-config-card-hint')!.textContent).toContain('8')
-  })
-
-  it('keeps field typography smaller than the title even under oversized host label styles', async () => {
-    const { api } = fakeApi({})
-    mountPane(api, () => {})
-    await flush()
-    const card = autoCard()
-    await act(async () => { card.querySelector<HTMLButtonElement>('.bre-config-expand')!.click() })
-    const style = document.createElement('style')
-    const selectors = ['.bre-config-card-title', '.bre-config-auto-field', '.bre-config-auto-label', '.bre-config-auto-input', '.bre-config-auto-unit', '.bre-config-auto-control']
-    style.textContent = 'label { font-size: 24px; line-height: 1.8; }' + selectors.map(selector => {
-      // Anchor at a rule start: the same class name also appears in `:hover` rules.
-      const start = STYLES.search(new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{`, 'm'))
-      expect(start).toBeGreaterThanOrEqual(0)
-      return STYLES.slice(start, STYLES.indexOf('}', start) + 1)
-    }).join('\n')
-    document.body.append(style)
-    const sizeOf = (selector: string): string => window.getComputedStyle(card.querySelector(selector)!).fontSize
-    expect(sizeOf('.bre-config-card-title')).toBe('14.5px')
-    expect(sizeOf('.bre-config-auto-label')).toBe('11.5px')
-    expect(sizeOf('.bre-config-auto-input')).toBe('13px')
-    expect(sizeOf('.bre-config-auto-unit')).toBe('11px')
-    for (const control of card.querySelectorAll('.bre-config-auto-control')) {
-      expect(window.getComputedStyle(control).height).toBe('34px')
-    }
-    expect(STYLES).toMatch(/\.bre-config-auto-fields\s*{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s)
-  })
-
-  it('hosts the auto-continue card: folded, the switch reflects and flips the preference', async () => {
-    const { api } = fakeApi({})
-    mountPane(api, () => {})
-    await flush()
-    // Three folded cards now: 生图, 自动继续 and 错误详情.
-    expect(document.querySelectorAll('.bre-config-card')).toHaveLength(3)
-    const card = [...document.querySelectorAll('.bre-config-card')]
-      .find(node => node.querySelector('.bre-config-card-title')!.textContent === 'autoContinueSectionTitle')!
-    // Same folded shape as the image card: switch on the head, body folded.
-    expect(card.querySelector('.bre-config-expand')).not.toBeNull()
-    expect(card.querySelector('.bre-config-card-body')).toBeNull()
-    expect(card.querySelector('.bre-config-card-state')!.textContent).toBe('cardStateOff')
-    // Folded, the one-line streak cap sits under the head and the full
-    // description stays folded away — the same collapsed height as 生图.
-    expect(card.querySelector('.bre-config-card-hint')!.textContent).toMatch(/^autoContinueHint/)
-    expect(card.textContent).not.toContain('autoContinueDescription')
-    const sw = card.querySelector<HTMLInputElement>('.bre-config-switch-input')!
-    expect(sw.checked).toBe(false)
-    await act(async () => { sw.click() })
-    expect(sw.checked).toBe(true)
-    expect(card.querySelector('.bre-config-card-state')!.textContent).toBe('cardStateOn')
-    // Leave the module-level preference as tests found it: OFF.
-    await act(async () => { sw.click() })
-    expect(sw.checked).toBe(false)
-    // Expanded: four controls plus safety hints, without the folded summary.
-    await act(async () => { card.querySelector<HTMLButtonElement>('.bre-config-expand')!.click() })
-    expect(card.querySelectorAll('input[type="number"]')).toHaveLength(4)
-    expect(card.querySelector('.bre-config-auto-summary')).toBeNull()
-    expect(card.textContent).not.toContain('autoContinueDescription')
-    expect(card.textContent).not.toContain('autoContinueConfigHint')
+    expect(document.querySelectorAll('.bre-config-card')).toHaveLength(2)
+    const titles = [...document.querySelectorAll('.bre-config-card .bre-config-card-title')]
+      .map(node => node.textContent)
+    expect(titles).toEqual(['imagegenSectionTitle', 'errorDetailSectionTitle'])
   })
 
   it('names the switch state with one shared word on both cards', async () => {
     const { api } = fakeApi({})
     mountPane(api, () => {})
     await flush()
-    const [imageCard, auto] = [...document.querySelectorAll('.bre-config-card')]
+    const [imageCard, detailCard] = [...document.querySelectorAll('.bre-config-card')]
     expect(imageCard!.querySelector('.bre-config-card-state')!.textContent).toBe('cardStateOn')
-    await act(async () => { auto!.querySelector<HTMLInputElement>('.bre-config-switch-input')!.click() })
-    expect(auto!.querySelector('.bre-config-card-state')!.textContent).toBe('cardStateOn')
+    expect(detailCard!.querySelector('.bre-config-card-state')!.textContent).toBe('cardStateOn')
+    await act(async () => { detailCard!.querySelector<HTMLInputElement>('.bre-config-switch-input')!.click() })
+    expect(detailCard!.querySelector('.bre-config-card-state')!.textContent).toBe('cardStateOff')
     // The words beside the two switches are one pair, not 「已开启」 next to 「启用」.
     expect(zh.cardStateOn).toBe('开启')
     expect(zh.cardStateOff).toBe('关闭')
-    // Leave the module-level preference as tests found it: OFF.
-    await act(async () => { auto!.querySelector<HTMLInputElement>('.bre-config-switch-input')!.click() })
   })
 
   it('the chevron folds and unfolds the card it sits on', async () => {

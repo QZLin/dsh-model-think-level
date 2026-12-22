@@ -21,7 +21,7 @@ import {
   installPiAiHeaderTransform,
   installPiAiHeaderTransforms,
 } from '../src/headers-pi-ai.js'
-import { keyRest, readRoutePlans, restKeyOf } from '../src/key-route-core.js'
+import { readRoutePlans } from '../src/key-route-core.js'
 
 /**
  * The protocol implementations the wire seam re-dispatches through are external
@@ -473,7 +473,7 @@ async function* emit(...events: Record<string, unknown>[]): AsyncGenerator<Recor
   for (const event of events) yield event
 }
 
-describe('pi-ai key routing and failover', () => {
+describe('pi-ai key routing without failover', () => {
   const MODEL = { id: 'alpha-model', baseUrl: 'https://relay.example.com/v1', api: 'openai-completions' }
 
   it('signs a request with the first capable key when the delegate path is used', async () => {
@@ -489,7 +489,7 @@ describe('pi-ai key routing and failover', () => {
     handle.dispose()
   })
 
-  it('fails over to the next key when the first errors before any content', async () => {
+  it('surfaces the error directly without failing over to the next key', async () => {
     const { adapter, seen } = keyedSetup((apiKey) =>
       apiKey === 'sk-a'
         ? emit({ type: 'error', reason: 'error', error: { message: 'bad key' } })
@@ -504,47 +504,8 @@ describe('pi-ai key routing and failover', () => {
     }
     const handle = installPiAiHeaderTransform(adapter, source)
     const events = await drain(callStream(adapter, MODEL))
-    // Tried A, then B; the answer that streamed is B's.
-    expect(seen).toEqual(['sk-a', 'sk-b'])
-    expect(events.map((event) => event['type'])).toEqual(['start', 'text_delta', 'done'])
-    handle.dispose()
-  })
-
-  it('does not fail over once content has committed, even if a later event errors', async () => {
-    const { adapter, seen } = keyedSetup(() =>
-      emit({ type: 'start' }, { type: 'text_delta', delta: 'partial' }, { type: 'error', reason: 'error' }),
-    )
-    const source = {
-      current: buildHeaderIndex({ alpha: { baseURL: 'https://relay.example.com/v1', models: [{ id: 'alpha-model' }] } }),
-      keys: async () => [
-        { ref: 'A', value: 'sk-a' },
-        { ref: 'B', value: 'sk-b' },
-      ],
-    }
-    const handle = installPiAiHeaderTransform(adapter, source)
-    const events = await drain(callStream(adapter, MODEL))
-    // Only one key was ever tried: the second was not consulted after commit.
     expect(seen).toEqual(['sk-a'])
-    expect(events.map((event) => event['type'])).toEqual(['start', 'text_delta', 'error'])
-    handle.dispose()
-  })
-
-  it('yields the last error when every key fails before content', async () => {
-    const { adapter, seen } = keyedSetup((apiKey) =>
-      emit({ type: 'error', reason: 'error', error: { message: `rejected ${apiKey}` } }),
-    )
-    const source = {
-      current: buildHeaderIndex({ alpha: { baseURL: 'https://relay.example.com/v1', models: [{ id: 'alpha-model' }] } }),
-      keys: async () => [
-        { ref: 'A', value: 'sk-a' },
-        { ref: 'B', value: 'sk-b' },
-      ],
-    }
-    const handle = installPiAiHeaderTransform(adapter, source)
-    const events = await drain(callStream(adapter, MODEL))
-    expect(seen).toEqual(['sk-a', 'sk-b'])
-    expect(events).toHaveLength(1)
-    expect(events[0]?.['type']).toBe('error')
+    expect(events.map((event) => event['type'])).toEqual(['error'])
     handle.dispose()
   })
 
@@ -561,222 +522,7 @@ describe('pi-ai key routing and failover', () => {
   })
 })
 
-describe('pi-ai history recovery', () => {
-  const MODEL = { id: 'alpha-model', baseUrl: 'https://relay.example.com/v1', api: 'openai-completions' }
-  const MISMATCH = 'The requested item was created under a different Azure OpenAI resource. '
-    + 'Use the same resource that created the item to access it.'
-  const PAIRING = "Item 'fc_1' of type 'function_call' was provided without its required "
-    + "'reasoning' item: 'rs_1'."
-  const PAIRING_MESSAGE = "Item 'msg_1' of type 'message' was provided without its required "
-    + "'reasoning' item: 'rs_1'."
-
-  /** An adapter that also exposes the context each attempt was handed. */
-  function historySetup(
-    plan: (apiKey: string | undefined, context: unknown, call: number) => AsyncIterable<Record<string, unknown>>,
-  ) {
-    const seen: { apiKey: string | undefined; context: unknown }[] = []
-    const models: CapturedModels = {
-      streamSimple(_model, context, options) {
-        seen.push({ apiKey: typeof options['apiKey'] === 'string' ? options['apiKey'] : undefined, context })
-        return plan(options['apiKey'] as string | undefined, context, seen.length - 1)
-      },
-    }
-    const adapter: PiAiAdapter = { current: () => ({ models }) }
-    return { adapter, seen }
-  }
-
-  function historySource(keys: () => Promise<{ ref: string; value: string }[]>, historyCompat = true) {
-    return {
-      current: buildHeaderIndex(
-        { alpha: { baseURL: 'https://relay.example.com/v1', models: [{ id: 'alpha-model' }] } },
-        undefined,
-        historyCompat ? { alpha: true } : undefined,
-      ),
-      keys,
-    }
-  }
-
-  /** A replayable assistant turn: reasoning and text both carry foreign handles. */
-  function historyContext(): Record<string, unknown> {
-    return {
-      messages: [
-        {
-          role: 'assistant',
-          content: [
-            {
-              type: 'thinking',
-              thinking: 'why',
-              thinkingSignature: JSON.stringify({ id: 'rs_1', encrypted_content: 'enc_1' }),
-            },
-            {
-              type: 'text',
-              text: 'ok',
-              textSignature: JSON.stringify({ id: 'msg_1', phase: 'final' }),
-            },
-            { type: 'toolCall', id: 'call_1|fc_1', name: 'run', arguments: { x: 1 } },
-          ],
-        },
-      ],
-    }
-  }
-
-  function signaturesOf(context: unknown): { thinking: string; text: string } {
-    const messages = (context as Record<string, unknown>)['messages'] as Record<string, unknown>[]
-    const blocks = messages[0]?.['content'] as Record<string, unknown>[]
-    return {
-      thinking: String(blocks[0]?.['thinkingSignature']),
-      text: String(blocks[1]?.['textSignature']),
-    }
-  }
-
-  it('replays a 200 stream refusal on the same key with the history degraded', async () => {
-    const { adapter, seen } = historySetup((_key, _context, call) =>
-      call === 0
-        ? emit({ type: 'start' }, { type: 'error', reason: 'error', error: { message: `server_error: AgentRouter: ${MISMATCH}` } })
-        : emit({ type: 'start' }, { type: 'text_delta', delta: 'ok' }, { type: 'done' }))
-    const handle = installPiAiHeaderTransform(adapter, historySource(async () => [{ ref: 'A', value: 'sk-a' }]))
-    const events = await drain(callStream(adapter, MODEL, {}, historyContext()))
-
-    // The refusal is repaired by replaying this candidate — never by rotating.
-    expect(seen).toHaveLength(2)
-    expect(seen.map(entry => entry.apiKey)).toEqual(['sk-a', 'sk-a'])
-    // The replay goes out with the foreign handles gone but the content intact.
-    // The text signature is dropped outright: a `{phase}` leftover would be
-    // replayed as the item id.
-    expect(JSON.parse(signaturesOf(seen[1]?.context).thinking)).toEqual({ encrypted_content: 'enc_1' })
-    const replayMessages = (seen[1]?.context as Record<string, unknown>)['messages'] as Record<string, unknown>[]
-    const replayBlocks = replayMessages[0]?.['content'] as Record<string, unknown>[]
-    expect(Object.hasOwn(replayBlocks[1] ?? {}, 'textSignature')).toBe(false)
-    expect(replayBlocks[1]?.['text']).toBe('ok')
-    expect(events.map(event => event['type'])).toEqual(['start', 'start', 'text_delta', 'done'])
-    handle.dispose()
-  })
-
-  it('replays a split fc/rs pair with the tool call handle removed', async () => {
-    const { adapter, seen } = historySetup((_key, _context, call) =>
-      call === 0
-        ? emit({ type: 'start' }, { type: 'error', reason: 'error', error: { message: `server_error: AgentRouter: ${PAIRING}` } })
-        : emit({ type: 'start' }, { type: 'text_delta', delta: 'ok' }, { type: 'done' }))
-    const handle = installPiAiHeaderTransform(adapter, historySource(async () => [{ ref: 'A', value: 'sk-a' }]))
-    const events = await drain(callStream(adapter, MODEL, {}, historyContext()))
-
-    // One replay on the same key — the pair was split by the relay, not by the
-    // credential, so rotating keys would only repeat the refusal.
-    expect(seen).toHaveLength(2)
-    expect(seen.map(entry => entry.apiKey)).toEqual(['sk-a', 'sk-a'])
-    const replayMessages = (seen[1]?.context as Record<string, unknown>)['messages'] as Record<string, unknown>[]
-    const replayBlocks = replayMessages[0]?.['content'] as Record<string, unknown>[]
-    // The function call loses its item half: with no `fc_` handle the server no
-    // longer looks for the reasoning item it was minted with. The call id,
-    // name and arguments survive, so the call/output pairing still holds.
-    expect(replayBlocks[2]?.['id']).toBe('call_1')
-    expect(replayBlocks[2]?.['name']).toBe('run')
-    expect(replayBlocks[2]?.['arguments']).toEqual({ x: 1 })
-    expect(events.map(event => event['type'])).toEqual(['start', 'start', 'text_delta', 'done'])
-    handle.dispose()
-  })
-
-  it('replays a message-item refusal by dropping its text signature', async () => {
-    const { adapter, seen } = historySetup((_key, _context, call) =>
-      call === 0
-        ? emit({ type: 'start' }, { type: 'error', reason: 'error', error: { message: `server_error: AgentRouter: ${PAIRING_MESSAGE}` } })
-        : emit({ type: 'start' }, { type: 'text_delta', delta: 'ok' }, { type: 'done' }))
-    const handle = installPiAiHeaderTransform(adapter, historySource(async () => [{ ref: 'A', value: 'sk-a' }]))
-    const events = await drain(callStream(adapter, MODEL, {}, historyContext()))
-
-    expect(seen).toHaveLength(2)
-    const replayMessages = (seen[1]?.context as Record<string, unknown>)['messages'] as Record<string, unknown>[]
-    const replayBlocks = replayMessages[0]?.['content'] as Record<string, unknown>[]
-    // The message item no longer carries the `msg_…` handle that was paired
-    // with the missing reasoning item; the visible text is untouched.
-    expect(Object.hasOwn(replayBlocks[1] ?? {}, 'textSignature')).toBe(false)
-    expect(replayBlocks[1]?.['text']).toBe('ok')
-    expect(events.map(event => event['type'])).toEqual(['start', 'start', 'text_delta', 'done'])
-    handle.dispose()
-  })
-
-  it('escalates to dropping the reasoning item when ids alone did not help', async () => {
-    const { adapter, seen } = historySetup((_key, _context, call) =>
-      call < 2
-        ? emit({ type: 'start' }, { type: 'error', reason: 'error', error: { message: MISMATCH } })
-        : emit({ type: 'done' }))
-    const handle = installPiAiHeaderTransform(adapter, historySource(async () => [{ ref: 'A', value: 'sk-a' }]))
-    const events = await drain(callStream(adapter, MODEL, {}, historyContext()))
-
-    expect(seen).toHaveLength(3)
-    const replayMessages = (seen[2]?.context as Record<string, unknown>)['messages'] as Record<string, unknown>[]
-    const blocks = replayMessages[0]?.['content'] as Record<string, unknown>[]
-    // The reasoning item is no longer replayed, but its local text survives.
-    expect(Object.hasOwn(blocks[0] ?? {}, 'thinkingSignature')).toBe(false)
-    expect(blocks[0]?.['thinking']).toBe('why')
-    expect(Object.hasOwn(blocks[1] ?? {}, 'textSignature')).toBe(false)
-    expect(blocks[1]?.['text']).toBe('ok')
-    // Each refused attempt emitted its `start`; the successful one emitted `done`.
-    expect(events.map(event => event['type'])).toEqual(['start', 'start', 'done'])
-    handle.dispose()
-  })
-
-  it('surfaces the refusal without failing over when the history cannot be degraded', async () => {
-    const { adapter, seen } = historySetup(() =>
-      emit({ type: 'start' }, { type: 'error', reason: 'error', error: { message: MISMATCH } }))
-    const handle = installPiAiHeaderTransform(adapter, historySource(async () => [
-      { ref: 'A', value: 'sk-a' },
-      { ref: 'B', value: 'sk-b' },
-    ]))
-    const events = await drain(callStream(adapter, MODEL, {}, { messages: [] }))
-
-    // Rotating keys only multiplies the same refusal, so it is not attempted.
-    expect(seen.map(entry => entry.apiKey)).toEqual(['sk-a'])
-    expect(events.map(event => event['type'])).toEqual(['start', 'error'])
-    expect(String((events[1]?.['error'] as Record<string, unknown>)['message'])).toContain('different Azure OpenAI resource')
-    handle.dispose()
-  })
-
-  it('does not replay once content reached the caller', async () => {
-    const { adapter, seen } = historySetup(() =>
-      emit({ type: 'start' }, { type: 'text_delta', delta: 'partial' }, { type: 'error', reason: 'error', error: { message: MISMATCH } }))
-    const handle = installPiAiHeaderTransform(adapter, historySource(async () => [{ ref: 'A', value: 'sk-a' }]))
-    const events = await drain(callStream(adapter, MODEL, {}, historyContext()))
-
-    expect(seen).toHaveLength(1)
-    expect(events.map(event => event['type'])).toEqual(['start', 'text_delta', 'error'])
-    handle.dispose()
-  })
-
-  it('leaves a non-history stream error on the ordinary failover path', async () => {
-    const { adapter, seen } = historySetup((apiKey) =>
-      apiKey === 'sk-a'
-        ? emit({ type: 'error', reason: 'error', error: { message: 'bad key' } })
-        : emit({ type: 'done' }))
-    const handle = installPiAiHeaderTransform(adapter, historySource(async () => [
-      { ref: 'A', value: 'sk-a' },
-      { ref: 'B', value: 'sk-b' },
-    ]))
-    const events = await drain(callStream(adapter, MODEL, {}, historyContext()))
-
-    expect(seen.map(entry => entry.apiKey)).toEqual(['sk-a', 'sk-b'])
-    expect(events.map(event => event['type'])).toEqual(['done'])
-    handle.dispose()
-  })
-
-  it('does not recover on a route that did not opt in', async () => {
-    const { adapter, seen } = historySetup(() =>
-      emit({ type: 'error', reason: 'error', error: { message: MISMATCH } }))
-    const handle = installPiAiHeaderTransform(adapter, historySource(async () => [
-      { ref: 'A', value: 'sk-a' },
-      { ref: 'B', value: 'sk-b' },
-    ], false))
-    await drain(callStream(adapter, MODEL, {}, historyContext()))
-
-    // Not a history route, so the refusal takes the ordinary failover path.
-    expect(seen.map(entry => entry.apiKey)).toEqual(['sk-a', 'sk-b'])
-    handle.dispose()
-  })
-})
-
 describe('pinned-protocol wire decisions', () => {
-  const MODEL = { id: 'alpha-model', baseUrl: 'https://relay.example.com/v1', api: 'openai-completions' }
-
   it('dispatches a cross-family pin without an endpoint on the route wire', async () => {
     // The key is still the credential — it just cannot change the wire.
     const { adapter, seen } = keyedSetup(() => emit({ type: 'start' }, { type: 'done' }))
@@ -797,16 +543,6 @@ describe('pinned-protocol wire decisions', () => {
     const { adapter, seen } = keyedSetup(() => emit({ type: 'start' }, { type: 'done' }))
     const source = {
       current: buildHeaderIndex({ gamma: { baseURL: 'https://relay.example.com/v1', models: [{ id: 'gamma-model' }] } }),
-      keys: async () => [{ ref: 'A', value: 'sk-a' }],
-    }
-    const handle = installPiAiHeaderTransform(adapter, source)
-    const model = { id: 'gamma-model', baseUrl: 'https://relay.example.com/v1', api: 'openai-completions' }
-    await drain(callStream(adapter, model))
-
-    // A mixed-protocol route now lists the Anthropic key first; the request that
-    // already succeeded on the OpenAI wire must not be sent down the other wire.
-    const mixed = {
-      current: source.current,
       keys: async () => [
         {
           ref: 'B',
@@ -817,11 +553,12 @@ describe('pinned-protocol wire decisions', () => {
         { ref: 'A', value: 'sk-a' },
       ],
     }
-    const mixedHandle = installPiAiHeaderTransform(adapter, mixed)
+    const handle = installPiAiHeaderTransform(adapter, source)
+    const model = { id: 'gamma-model', baseUrl: 'https://relay.example.com/v1', api: 'openai-completions' }
     const events = await drain(callStream(adapter, model))
-    expect(seen).toEqual(['sk-a', 'sk-a'])
+    // `gamma-model` fits the route's OpenAI wire natively (fit 0) vs Anthropic (fit 2), so A leads.
+    expect(seen).toEqual(['sk-a'])
     expect(events.map((event) => event['type'])).toEqual(['start', 'done'])
-    mixedHandle.dispose()
     handle.dispose()
   })
 
@@ -858,37 +595,6 @@ describe('pinned-protocol wire decisions', () => {
     expect(trace?.keys.map(key => key.ref)).toEqual(['ANTHROPIC', 'OPENAI'])
     expect(trace?.keys[0]?.fit).toBe(0)
     expect(trace?.keys[1]?.fit).toBe(2)
-    handle.dispose()
-  })
-
-  it('defers a key that was just charged for its quota on the next request', async () => {
-    // The cooldown memory is shared by the wire seam and every later request:
-    // the key that ran out of quota is tried last once it rests.
-    const { adapter, seen } = keyedSetup((apiKey) =>
-      apiKey === 'sk-a'
-        ? emit({
-            type: 'error',
-            reason: 'error',
-            error: { message: '429 insufficient_quota: You exceeded your current quota' },
-          })
-        : emit({ type: 'start' }, { type: 'done' }),
-    )
-    const source = {
-      current: buildHeaderIndex({ alpha: { baseURL: 'https://relay.example.com/v1', models: [{ id: 'alpha-model' }] } }),
-      keys: async () => [
-        { ref: 'A', value: 'sk-a' },
-        { ref: 'B', value: 'sk-b' },
-      ],
-    }
-    const handle = installPiAiHeaderTransform(adapter, source)
-    await drain(callStream(adapter, MODEL))
-    expect(seen).toEqual(['sk-a', 'sk-b'])
-
-    // A second request starts with B, because A is resting.
-    seen.length = 0
-    const events = await drain(callStream(adapter, MODEL))
-    expect(seen).toEqual(['sk-b'])
-    expect(events.map((event) => event['type'])).toEqual(['start', 'done'])
     handle.dispose()
   })
 })
@@ -943,38 +649,6 @@ describe('automatic wire decisions (unpinned keys)', () => {
     await drain(callStream(adapter, CLAUDE))
     expect(seen).toEqual(['sk-a', 'sk-a'])
     expect(anthropicAttempts).toBe(0)
-    handle.dispose()
-  })
-
-  it('falls back to the route wire once the family wire refused this model', async () => {
-    let anthropicAttempts = 0
-    protocolMocks.anthropic = () => {
-      anthropicAttempts += 1
-      return emit({ type: 'error', reason: 'error', error: { message: 'no such route' } })
-    }
-    const { adapter, seen } = keyedSetup(() => emit({ type: 'start' }, { type: 'done' }))
-    const source = {
-      current: buildHeaderIndex({ auto: { baseURL: 'https://relay.example.com/v1', models: [{ id: 'claude-haiku-5' }] } }),
-      keys: async () => [
-        { ref: 'A', value: 'sk-a', endpoints: { anthropic: 'https://relay.example.com/anthropic' } },
-      ],
-    }
-    const handle = installPiAiHeaderTransform(adapter, source)
-    const first = await drain(callStream(adapter, CLAUDE))
-    expect(anthropicAttempts).toBe(1)
-    expect(first.map(event => event['type'])).toEqual(['error'])
-    expect(readRoutePlans(1)[0]?.wire).toBe('anthropic-messages')
-
-    // The refusal outlives the key's cooldown: unbench the key and ask again —
-    // the automatic resolution must fall back to the route wire instead of
-    // retrying the family the relay does not serve.
-    keyRest.clear(restKeyOf('auto', 'A'))
-    seen.length = 0
-    const second = await drain(callStream(adapter, CLAUDE))
-    expect(anthropicAttempts).toBe(1)
-    expect(seen).toEqual(['sk-a'])
-    expect(second.map(event => event['type'])).toEqual(['start', 'done'])
-    expect(readRoutePlans(1)[0]?.wire).toBe('openai-completions')
     handle.dispose()
   })
 })
@@ -1108,18 +782,14 @@ describe('cross-seam: the fetch layer honours the wire seam\'s signature', () =>
     }
   })
 
-  it('lets the wire seam alone drive the failover of a marked request', async () => {
+  it('sends a marked request once without a second attempt in the fetch layer', async () => {
     const { adapter, outgoing, restore } = crossSeamSetup(401)
     try {
       const events = await drain(callStream(adapter, MODEL))
       expect(events).toHaveLength(1)
       expect(events[0]?.['type']).toBe('error')
-      // The wire seam tried its two keys in ITS order (sk-b first, sk-a
-      // second) — one network attempt each. Without the marker the fetch
-      // layer would have run its own failover under every attempt, re-signing
-      // with list order (sk-a first) and doubling the round trips.
       expect(outgoing.map((request) => request.headers.get('authorization')))
-        .toEqual(['Bearer sk-b', 'Bearer sk-a'])
+        .toEqual(['Bearer sk-b'])
       for (const request of outgoing) {
         expect(request.headers.has('x-dsh-model-think-level-wire')).toBe(false)
       }

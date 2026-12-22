@@ -85,6 +85,8 @@ export interface HostLabels {
   modelId: readonly string[]
   /** The per-row display-name input. */
   modelName: readonly string[]
+  /** The provider card's display-name input (`customDisplayName` on 0.3+, `modelName` on older hosts). */
+  providerName?: readonly string[]
   /** The create card's route-id input. */
   routeId: readonly string[]
   /** The create card's endpoint input. */
@@ -1149,6 +1151,29 @@ export function inputValueByLabel(card: HTMLElement, labels: readonly string[]):
   return ''
 }
 
+/**
+ * Read a model row's id: its "Model ID" input when unfolded (or on older hosts
+ * that render inputs directly), else the folded summary's `[class*="modelSummaryId"]`
+ * text on 0.3+ (`ModelRow.tsx`, where `data-unnamed` marks an empty id).
+ */
+export function rowModelIdOf(row: HTMLElement, labels: readonly string[]): string {
+  const typed = inputValueByLabel(row, labels)
+  if (typed.length > 0) return typed
+  const summary = row.querySelector<HTMLElement>('[class*="modelSummaryId"]')
+  if (summary === null || summary.hasAttribute('data-unnamed')) return ''
+  return (summary.textContent ?? '').trim()
+}
+
+/**
+ * Read a model row's display name: its "Display name" input when unfolded, else
+ * the folded summary's `[class*="modelSummaryName"]` text on 0.3+.
+ */
+export function rowModelNameOf(row: HTMLElement, labels: readonly string[]): string {
+  const typed = inputValueByLabel(row, labels)
+  if (typed.length > 0) return typed
+  return (row.querySelector<HTMLElement>('[class*="modelSummaryName"]')?.textContent ?? '').trim()
+}
+
 /** The nearest editor card element of a trigger. */
 function cardOf(trigger: Element): HTMLElement | undefined {
   return trigger.closest<HTMLElement>('[class*="editor"], [class*="rowCard"], [class*="addCard"]') ?? undefined
@@ -1835,7 +1860,7 @@ function screenModels(
     if (model.modelId.length === 0 || seen.has(model.modelId)) continue
     if (routeOfCard(model.card, providers, labels)?.route !== route) continue
     seen.add(model.modelId)
-    rows.push({ id: model.modelId, name: inputValueByLabel(model.row, labels.modelName), row: model.row })
+    rows.push({ id: model.modelId, name: rowModelNameOf(model.row, labels.modelName), row: model.row })
   }
   return rows
 }
@@ -1855,11 +1880,11 @@ function screenModelsLive(
       const card = cardOf(trigger)
       if (card === undefined) continue
       const row = trigger.closest<HTMLElement>('[class*="modelEntry"]') ?? card
-      const modelId = inputValueByLabel(row, labels.modelId)
+      const modelId = rowModelIdOf(row, labels.modelId)
       if (modelId.length === 0 || seen.has(modelId)) continue
       if (routeOfCard(card, providers, labels)?.route !== route) continue
       seen.add(modelId)
-      rows.push({ id: modelId, name: inputValueByLabel(row, labels.modelName), row })
+      rows.push({ id: modelId, name: rowModelNameOf(row, labels.modelName), row })
     }
   }
   return rows
@@ -2297,13 +2322,22 @@ function routeOfCard(
   providers: Record<string, Record<string, unknown>>,
   labels: HostLabels,
 ): { route: string; staged: boolean } | undefined {
+  const hostContainer = card.closest<HTMLElement>('[class*="rowCard"], [class*="setupCard"], [class*="addCard"]') ?? card
+  const published =
+    hostContainer.querySelector<HTMLElement>('[data-bre-provider]')?.getAttribute('data-bre-provider')?.trim()
+    ?? hostContainer.getAttribute('data-bre-row-provider')?.trim()
+  if (published !== undefined && published.length > 0 && hasOwn(providers, published)) {
+    return { route: published, staged: false }
+  }
   const key = card.querySelector<HTMLElement>('[class*="editorRoute"]')?.textContent?.trim()
   if (key !== undefined && key.length > 0 && hasOwn(providers, key)) return { route: key, staged: false }
   if (hasLabeledInput(card, labels.routeId)) {
     const typed = inputValueByLabel(card, labels.routeId)
     return typed.length > 0 && !hasOwn(providers, typed) ? { route: typed, staged: true } : undefined
   }
-  const title = card.querySelector<HTMLElement>('[class*="editorTitle"], [class*="rowName"]')?.textContent?.trim()
+  const title =
+    card.querySelector<HTMLElement>('[class*="editorTitle"], [class*="rowName"]')?.textContent?.trim()
+    ?? hostContainer.querySelector<HTMLElement>('[class*="rowName"]')?.textContent?.trim()
   if (title === undefined || title.length === 0) return undefined
   const byName = Object.entries(providers).find(([, profile]) => profile['displayName'] === title)
   if (byName !== undefined) return { route: byName[0], staged: false }
@@ -3345,7 +3379,7 @@ function officialCardOpen(): boolean {
 function decorateCards(candidates: readonly HTMLElement[], labels: HostLabels, t: InjectorDeps['t']): void {
   const endpoints: EndpointLabels = {
     routeId: labels.routeId,
-    modelName: labels.modelName,
+    modelName: labels.providerName ?? labels.modelName,
     baseUrl: labels.baseUrl,
     apiProtocol: labels.apiProtocol,
   }
@@ -3637,7 +3671,7 @@ export function reconcile(root: HTMLElement, deps: InjectorDeps, state: ScanStat
       const card = cardOf(trigger)
       if (card === undefined) continue
       const row = trigger.closest<HTMLElement>('[class*="modelEntry"]') ?? card
-      const modelId = inputValueByLabel(row, labels.modelId)
+      const modelId = rowModelIdOf(row, labels.modelId)
       if (modelId.length === 0) continue
       // Collapsed rows still contribute to provider-wide adaptation; only
       // their own editor mount waits for a disclosure container.
@@ -3784,7 +3818,7 @@ export function reconcile(root: HTMLElement, deps: InjectorDeps, state: ScanStat
       // have typed a Display name on the row already -- suggestion inference
       // and knowledge-base matching lose that signal without it. The read is
       // ROW-scoped (the same multi-row trap the model id above avoids).
-      const typedName = staged ? inputValueByLabel(target.row, labels.modelName) : ''
+      const typedName = staged ? rowModelNameOf(target.row, labels.modelName) : ''
       const modelName = staged ? (typedName.length > 0 ? typedName : undefined) : nameOf(model, target.modelId)
       const typedApi = routeStaged ? inputValueByLabel(target.card, labels.apiProtocol) : ''
       const typedBaseURL = routeStaged ? inputValueByLabel(target.card, labels.baseUrl) : ''

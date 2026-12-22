@@ -7,5 +7,7 @@ export default defineConfig({
     include: ['tests/**/*.spec.{ts,tsx}'],
     // DOM-heavy suites can exhaust memory when every logical CPU gets a worker.
     maxWorkers: 4,
+    pool: 'forks',
+    execArgv: ['--no-webstorage'],
   },
 })

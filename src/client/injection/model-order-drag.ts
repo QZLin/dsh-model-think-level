@@ -32,7 +32,7 @@
 import { orderedIds, reconcileRows, rowElements, teardownDrags, createDragState, clearRowOrder } from './row-drag.js'
 import type { DragAdapter, DragState } from './row-drag.js'
 import { setModelOrder, resolveModelOrder } from '../model-order.js'
-import { inputValueByLabel, type HostLabels } from './models-page-editor.js'
+import { rowModelIdOf, rowModelNameOf, type HostLabels } from './models-page-editor.js'
 import { providerIdOfRow } from './provider-order-drag.js'
 
 /** Marks the entry with the model id it holds (ours to add and to read). */
@@ -131,7 +131,7 @@ function providerOfList(list: HTMLElement, deps: ModelOrderDeps): string | undef
 
 /** What the user sees for one model: its display name, else its id. */
 function modelLabelOf(entry: HTMLElement, deps: ModelOrderDeps): string | undefined {
-  const name = inputValueByLabel(entry, deps.labels().modelName)
+  const name = rowModelNameOf(entry, deps.labels().modelName)
   if (name.length > 0) return name
   return modelIdOf(entry)
 }
@@ -190,7 +190,7 @@ export function reconcileModelOrder(
   if (!root.isConnected) return
   const labels = deps.labels()
   for (const list of lists) {
-    if (list.querySelector('[class*="modelDragHandle"]') !== null) {
+    if (list.querySelector('[class*="modelDragHandle"], [class*="modelGrip"]') !== null) {
       // Native rows have their own grid positions, narrow layout and draft
       // ordering. Even a stored legacy order would fight their drag handlers.
       // Release old injections too, in case this list was upgraded in place.
@@ -207,7 +207,7 @@ export function reconcileModelOrder(
     // Name the rows before the engine looks at them: a row with a blank id input
     // has no name, gets no grip, and is never moved.
     for (const entry of rowElements(list)) {
-      const id = inputValueByLabel(entry, labels.modelId)
+      const id = rowModelIdOf(entry, labels.modelId)
       if (id.length === 0) {
         entry.removeAttribute(ROW_ID_ATTR)
         continue

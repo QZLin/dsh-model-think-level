@@ -12,10 +12,7 @@ import {
   CREDENTIAL_HEADERS,
   applyKeyToHeaders,
   canServe,
-  classifyFailure,
-  cooldownFor,
   keysForModel,
-  shouldFailover,
   type KeyCandidate,
   type ServingKnowledge,
 } from '../src/key-route-core.js'
@@ -81,20 +78,6 @@ describe('keysForModel', () => {
   it('orders purely by list order for an unknown model', () => {
     const keys = [key('A', ['glm-4']), key('B', ['kimi-k2'])]
     expect(keysForModel(keys, undefined).map(k => k.ref)).toEqual(['A', 'B'])
-  })
-})
-
-describe('shouldFailover', () => {
-  it('retries the next key on auth, rate-limit, timeout and server faults', () => {
-    for (const status of [401, 403, 408, 429, 500, 502, 503]) {
-      expect(shouldFailover(status)).toBe(true)
-    }
-  })
-
-  it('returns request-shape failures to the caller rather than multiplying them', () => {
-    for (const status of [400, 404, 422]) {
-      expect(shouldFailover(status)).toBe(false)
-    }
   })
 })
 
@@ -201,31 +184,5 @@ describe('keysForModel with observations', () => {
     const knowledge = { listed: new Map([['A', ['glm-4']], ['B', ['glm-4']]]) }
     const keys = [key('A'), key('B', ['glm-4'])]
     expect(keysForModel(keys, 'glm-4', knowledge).map(k => k.ref)).toEqual(['A', 'B'])
-  })
-})
-
-describe('a model refusal the provider words per account', () => {
-  // The exact answer a relay sends when a key's group does not carry the model,
-  // and the one that must not be returned to the caller on the first key.
-  const body = '{"message":"Model \\"gpt-6.1-sol\\" is not supported by any configured account in this group","type":"model_not_found"}'
-
-  it('failovers to the next key, unlike a bare request-shape 404', () => {
-    expect(shouldFailover(404, body)).toBe(true)
-    expect(shouldFailover(400, body)).toBe(true)
-    expect(shouldFailover(404, '404 page not found')).toBe(false)
-    expect(shouldFailover(404, '')).toBe(false)
-    expect(shouldFailover(422, 'unprocessable entity')).toBe(false)
-  })
-
-  it('classifies as unserved rather than refused, and never as auth', () => {
-    expect(classifyFailure(404, body)).toBe('unserved')
-    expect(classifyFailure(400, '{"error":{"message":"Model kimi-k2 is not supported"}}')).toBe('unserved')
-    expect(classifyFailure(403, '{"message":"Model \\"glm-4\\" not found"}')).toBe('unserved')
-    expect(classifyFailure(404, 'not found')).toBeUndefined()
-  })
-
-  it('rests for minutes, not for a quota period', () => {
-    expect(cooldownFor('unserved')).toBeGreaterThan(cooldownFor('rate'))
-    expect(cooldownFor('unserved')).toBeLessThan(cooldownFor('quota'))
   })
 })

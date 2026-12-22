@@ -2914,33 +2914,6 @@ describe('apply() key-index route', () => {
     expect(readKeyIndex(indexFile()).endpoints?.['aliyun']).toEqual({ anthropic: 'https://anthropic.example' })
   })
 
-  it('reports a resting key cooldown in the list payload', async () => {
-    writeKeyIndex({ version: 1, providers: { aliyun: [{ ref: 'ALIYUN_KEY' }, { ref: 'ALIYUN_KEY_2' }] } }, indexFile())
-    const { handler } = await mounted({ aliyun: profile }, credentialStore({ ALIYUN_KEY: 'a', ALIYUN_KEY_2: 'b' }))
-    // The wire seam benched the first key: 429 with a 40s Retry-After. The
-    // list reads the same memory the routing plan does, so the panel says why
-    // a key is not signing.
-    const { keyRest, restKeyOf } = await import('../src/key-route-core.js')
-    keyRest.reset()
-    keyRest.note(restKeyOf('aliyun', 'ALIYUN_KEY'), 'rate', { retryAfterMs: 40_000 })
-
-    const { res, out } = fakeRes()
-    await handler(fakeReq(), res)
-    const entries = out().body['entries'] as Array<Record<string, unknown>>
-    expect(entries[0]?.['rest']).toMatchObject({ kind: 'rate', failures: 1 })
-    expect((entries[0]?.['rest'] as { remainingMs: number }).remainingMs).toBeGreaterThan(0)
-    // The other key never failed: no rest, the panel paints it healthy.
-    expect(entries[1]?.['rest']).toBeUndefined()
-
-    // A cleared (answered) key stops resting: the state the panel shows is the
-    // memory's, not a stale note from an earlier failure.
-    keyRest.clear(restKeyOf('aliyun', 'ALIYUN_KEY'))
-    const after = fakeRes()
-    await handler(fakeReq(), after.res)
-    const cleared = after.out().body['entries'] as Array<Record<string, unknown>>
-    expect(cleared[0]?.['rest']).toBeUndefined()
-  })
-
   it('adds a spare key beside the running one instead of overwriting it', async () => {
     // The profile names the reference the plugin would have minted itself, which
     // is the ordinary case for a card the official page configured: a list made

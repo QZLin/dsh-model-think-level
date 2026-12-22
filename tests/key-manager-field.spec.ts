@@ -141,6 +141,26 @@ describe('enhanceKeyManagerField', () => {
     expect(hostOf(field).getAttribute('data-bre-key-host')).toBe('ofox')
   })
 
+  it('takes over DSH 0.3 read-only ApiKeyInput fields that render keyDisplay without an input', async () => {
+    const field = document.createElement('div')
+    field.className = 'jrmgQW_field'
+    field.innerHTML = `
+      <span class="jrmgQW_fieldLabel">API 密钥</span>
+      <div class="jrmgQW_keyDisplay">
+        <span class="jrmgQW_keyMasked">sk-••••1234</span>
+        <button type="button" class="jrmgQW_textAction">更换</button>
+      </div>
+    `
+    document.body.appendChild(field)
+
+    enhanceKeyManagerField(field, deps({ route: 'agentrouter' }))
+    await flush()
+
+    expect(field.classList.contains(KEY_MANAGED_CLASS)).toBe(true)
+    expect(keyManagerRoute(field)).toBe('agentrouter')
+    expect(hostOf(field).querySelector('.bre-keys')).not.toBeNull()
+  })
+
   it('mirrors the field’s pane so a tab hides the list with the field', async () => {
     const { field } = keyField('provider')
     enhanceKeyManagerField(field, deps())

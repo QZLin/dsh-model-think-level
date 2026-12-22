@@ -13,8 +13,7 @@
  *
  * Keys are listed in preference order, and every key that is switched ON is
  * active: a model reachable through several keys goes to the first one that
- * can serve it, a model only one key lists sticks to that key, and a failed
- * request fails over to the next capable key. The per-key check on each row
+ * can serve it, and a model only one key lists sticks to that key. The per-key check on each row
  * ({@link KeyRow.enabled}) switches a key into or out of that pool — off is a
  * pause, not a deletion: the label, scope and protocol pin all stay.
  * A key's model scope is chosen from the models the route already offers
@@ -71,19 +70,6 @@ export interface KeyRow {
    * each key actually lists — an edit here is honoured until the next sweep.
    */
   readonly auto?: boolean
-  /**
-   * The key's cooldown, when it is resting after a failure: how long until it
-   * is a normal candidate again, and how many consecutive failures produced
-   * the period. Absent means the key is a normal candidate right now — the
-   * state the routing pool sees as healthy. (No row paints it any more; the
-   * field carries what the pool sees.)
-   */
-  readonly rest?: {
-    /** Milliseconds until the key is a normal candidate again (>= 0). */
-    readonly remainingMs: number
-    /** Consecutive failures that produced this period. */
-    readonly failures: number
-  }
 }
 
 /** A protocol family's base URL as the host stores it (empty means unset). */
@@ -239,9 +225,6 @@ function rowOf(value: unknown): KeyRow | undefined {
   const models = modelsOf(value['models'])
   const protocol = value['protocol']
   const auto = value['auto']
-  const rest = value['rest']
-  const remainingMs = isRecord(rest) && typeof rest['remainingMs'] === 'number' ? rest['remainingMs'] : undefined
-  const failures = isRecord(rest) && typeof rest['failures'] === 'number' ? rest['failures'] : undefined
   return {
     ref,
     ...(typeof alias === 'string' && alias.length > 0 ? { alias } : {}),
@@ -251,9 +234,6 @@ function rowOf(value: unknown): KeyRow | undefined {
     ...(models === undefined ? {} : { models }),
     ...(isRouteProtocol(protocol) ? { protocol } : {}),
     ...(auto === true ? { auto: true } : {}),
-    ...(remainingMs !== undefined && remainingMs >= 0 && failures !== undefined
-      ? { rest: { remainingMs, failures } }
-      : {}),
   }
 }
 

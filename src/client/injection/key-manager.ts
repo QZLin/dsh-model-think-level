@@ -92,15 +92,20 @@ interface FieldState {
  */
 const FIELDS = new WeakMap<HTMLElement, FieldState>()
 
-/** The official key input of a field, or undefined when this is another field. */
-function keyInputOf(field: HTMLElement): HTMLInputElement | undefined {
-  const marked = field.querySelector(`input[${KEY_INPUT_ATTR}]`)
-  if (marked instanceof HTMLInputElement) return marked
-  // Before the reveal pass has marked it — or with that pass off — the key input
-  // is still the field's only password input, and no other field of the card has
-  // one. Everything else the card holds (name, base URL, protocol) is text.
-  const secret = field.querySelector('input[type="password"]')
-  return secret instanceof HTMLInputElement ? secret : undefined
+/**
+ * Whether `field` is the official API-key field.
+ *
+ * Before 0.3, the field always held `<input type="password">` (or the input our
+ * reveal pass marked). From 0.3 onwards, `ApiKeyInput` renders a saved key in
+ * read-only mode as `<div class="...keyDisplay">` with no `<input>` at all until
+ * its Replace button is clicked — and that read-only state is the exact state
+ * every configured provider opens in. Both shapes identify the key field
+ * uniquely (no other field on the card renders either).
+ */
+function isKeyField(field: HTMLElement): boolean {
+  if (field.querySelector(`input[${KEY_INPUT_ATTR}]`) instanceof HTMLInputElement) return true
+  if (field.querySelector('input[type="password"]') instanceof HTMLInputElement) return true
+  return field.querySelector('[class*="keyDisplay"]') instanceof HTMLElement
 }
 
 /** The plugin's host after a field, or undefined when the field has none. */
@@ -119,7 +124,7 @@ function hostOf(field: HTMLElement): HTMLElement | undefined {
 export function enhanceKeyManagerField(field: HTMLElement, deps: KeyManagerFieldDeps): void {
   const route = deps.route
   if (route === undefined || route.length === 0) return
-  if (keyInputOf(field) === undefined) return
+  if (!isKeyField(field)) return
   // A field the page has already dropped cannot take a sibling, and the sweep
   // that removed it has already taken the list down.
   if (field.parentElement === null) return

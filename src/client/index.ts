@@ -18,7 +18,6 @@
  *   provider-toggle.ts      the Models-page per-provider enable switch
  *   provider-enabled.ts     the stored disabled providers (settings page + composer)
  *   autofill-run.ts         the running auto-fill complement (issue #7)
- *   auto-continue-run.ts    the session watcher behind the pane's 自动继续 switch
  *   mount.tsx               foreign React roots and the render boundary
  *   model-menu.ts           locating the official composer model menu
  *
@@ -88,16 +87,10 @@ import { httpKeyManagerClient } from './key-manager-client.js'
 import { warmStoredKeyLists } from './key-list-warm.js'
 import { teardownFingerprintRunners } from './fingerprint-runner.js'
 import { createSessionDirectoryTracker } from './injection/session-directory.js'
-import { createAutoContinue } from './injection/auto-continue-run.js'
 import { createErrorDetail } from './injection/error-detail.js'
 import {
   ERROR_DETAIL_PREF_KEY, errorDetailEnabled, subscribeErrorDetailEnabled, syncErrorDetailEnabled,
 } from './error-detail-pref.js'
-import { mountAutoContinueController } from './AutoContinueController.tsx'
-import {
-  AUTO_CONTINUE_PREF_KEY, AUTO_CONTINUE_CONFIG_KEY,
-  syncAutoContinueEnabled, syncAutoContinueConfig, parseAutoContinueConfig,
-} from './auto-continue-pref.js'
 import { modelMenuOf, modelTriggerOf } from './injection/model-menu.js'
 import { registerProviderCardSlot } from './injection/provider-card-slot.js'
 import { registerSliderToggleSlot } from './injection/slider-toggle-slot.js'
@@ -387,12 +380,8 @@ export function apply(ctx: ClientContext): void {
         syncDisabledProviders(parseDisabledProviders(event.newValue))
       }
       else if (event.key === MODEL_ORDER_KEY) syncModelOrders(parseModelOrders(event.newValue))
-      else if (event.key === AUTO_CONTINUE_PREF_KEY) syncAutoContinueEnabled(event.newValue === 'true')
-      else if (event.key === AUTO_CONTINUE_CONFIG_KEY) syncAutoContinueConfig(parseAutoContinueConfig(event.newValue))
       else if (event.key === ERROR_DETAIL_PREF_KEY) syncErrorDetailEnabled(event.newValue !== 'false')
       else if (event.key === null) {
-        syncAutoContinueEnabled(false)
-        syncAutoContinueConfig(parseAutoContinueConfig(null))
         syncErrorDetailEnabled(true)
       }
       }
@@ -436,25 +425,6 @@ export function apply(ctx: ClientContext): void {
   // The registration opens its own effect (it re-keys once the config route
   // names the tool), so there is no wrapping effect here.
   registerImageCard(ctx, t)
-
-  // The auto-continue watcher: retains live sessions and replies 「继续」 to
-  // cut-off turns, even off-screen, while the switch is on (default OFF). The poll is
-  // memory-only while idle; the switch is consulted per turn end, so enabling
-  // it mid-session takes effect from the next ending. The controller chip on
-  // the composer stat line rides the same runner, so its stop/reset/resume act
-  // on exactly the chain the watcher is driving.
-  ctx.effect(() => {
-    const runner = createAutoContinue({ ctx, t })
-    const unmountController = mountAutoContinueController({
-      runner,
-      t,
-      onSettings: () => { mountConfigPane({ api: settingsApi, t }) },
-    })
-    return () => {
-      unmountController()
-      runner.dispose()
-    }
-  }, 'dsh-model-think-level: auto-continue watcher')
 
   // The failure-detail seat: a quiet 「查看详情」 run at the end of each official
   // failure row, opening what the provider actually answered. The pane's

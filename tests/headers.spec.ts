@@ -580,7 +580,7 @@ describe('modelOfJsonBody', () => {
   })
 })
 
-describe('multi-key request signing and failover', () => {
+describe('multi-key request signing without failover', () => {
   const original = globalThis.fetch
   let sent: { url: unknown; headers: Headers }[]
   let handles: { dispose(): void }[]
@@ -678,7 +678,7 @@ describe('multi-key request signing and failover', () => {
     expect(sent[0]?.headers.get('authorization')).toBe('Bearer sk-a')
   })
 
-  it('keeps non-listing requests on the regular failover path', async () => {
+  it('signs non-listing requests once with the first key', async () => {
     const source = routeWithKeys([
       { ref: 'A', value: 'sk-a' },
       { ref: 'B', value: 'sk-b' },
@@ -722,7 +722,7 @@ describe('multi-key request signing and failover', () => {
     expect(sent[0]?.headers.get('authorization')).toBe('Bearer sk-b')
   })
 
-  it('fails over to the next key on a retryable status', async () => {
+  it('does not fail over to the next key on a 401/429/5xx status', async () => {
     statuses = [401]
     install(routeWithKeys([
       { ref: 'A', value: 'sk-a', models: ['glm-4'] },
@@ -733,45 +733,9 @@ describe('multi-key request signing and failover', () => {
       headers: { authorization: 'Bearer route-default' },
       body: JSON.stringify({ model: 'glm-4' }),
     })
-    expect(sent).toHaveLength(2)
-    expect(sent[0]?.headers.get('authorization')).toBe('Bearer sk-a')
-    expect(sent[1]?.headers.get('authorization')).toBe('Bearer sk-b')
-    expect(response.status).toBe(200)
-  })
-
-  it('stops failover on a 5xx history refusal and re-encodes it as JSON', async () => {
-    statuses = [502, 200]
-    bodies = [
-      JSON.stringify({
-        error: {
-          message: 'The requested item was created under a different Azure OpenAI resource. Use the same resource that created the item to access it.',
-        },
-      }),
-      '{}',
-    ]
-    install({
-      current: buildHeaderIndex(
-        { relay: { api: 'openai-responses', baseURL: 'https://relay.example.com/v1' } },
-        undefined,
-        { relay: true },
-      ),
-      keys: async ({ model }) => keysForModel([
-        { ref: 'A', value: 'sk-a' },
-        { ref: 'B', value: 'sk-b' },
-      ], model),
-    })
-    const response = await globalThis.fetch('https://relay.example.com/v1/responses', {
-      method: 'POST',
-      headers: { authorization: 'Bearer route-default' },
-      body: JSON.stringify({ model: 'glm-4', input: [] }),
-    })
     expect(sent).toHaveLength(1)
     expect(sent[0]?.headers.get('authorization')).toBe('Bearer sk-a')
-    expect(response.status).toBe(502)
-    expect(response.headers.get('content-type')).toContain('application/json')
-    const body = JSON.parse(await response.text()) as { error?: { type?: string; message?: string } }
-    expect(body.error?.type).toBe('server_error')
-    expect(body.error?.message).toContain('different Azure OpenAI resource')
+    expect(response.status).toBe(401)
   })
 
   it('stops at the first key that answers, without trying the rest', async () => {
@@ -789,23 +753,6 @@ describe('multi-key request signing and failover', () => {
     expect(sent[0]?.headers.get('authorization')).toBe('Bearer sk-a')
   })
 
-  it('exhausts every key before giving up, and returns the last failure', async () => {
-    statuses = [401, 429, 503]
-    install(routeWithKeys([
-      { ref: 'A', value: 'sk-a' },
-      { ref: 'B', value: 'sk-b' },
-      { ref: 'C', value: 'sk-c' },
-    ]))
-    const response = await globalThis.fetch('https://relay.example.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { authorization: 'Bearer route-default' },
-      body: JSON.stringify({ model: 'glm-4' }),
-    })
-    expect(sent).toHaveLength(3)
-    expect(sent.map(call => call.headers.get('authorization'))).toEqual(['Bearer sk-a', 'Bearer sk-b', 'Bearer sk-c'])
-    expect(response.status).toBe(503)
-  })
-
   it('does not multiply a request-shape failure across keys', async () => {
     statuses = [400]
     install(routeWithKeys([
@@ -821,31 +768,6 @@ describe('multi-key request signing and failover', () => {
     expect(response.status).toBe(400)
   })
 
-  it('leads the next request with a key that was not charged for its quota', async () => {
-    // The same cooldown memory is shared with the request seam: a key the
-    // provider told us is out of quota is deferred here too, so the next request
-    // signs with the healthy key instead of repeating a doomed attempt.
-    install(routeWithKeys([
-      { ref: 'A', value: 'sk-a' },
-      { ref: 'B', value: 'sk-b' },
-    ]))
-    statuses = [429]
-    bodies = ['{"error":{"message":"You exceeded your current quota: insufficient_quota"}}']
-    await globalThis.fetch('https://relay.example.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { authorization: 'Bearer route-default' },
-      body: JSON.stringify({ model: 'glm-4' }),
-    })
-    expect(sent.map(attempt => attempt.headers.get('authorization'))).toEqual(['Bearer sk-a', 'Bearer sk-b'])
-    await globalThis.fetch('https://relay.example.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { authorization: 'Bearer route-default' },
-      body: JSON.stringify({ model: 'glm-4' }),
-    })
-    // B leads now; A is still in the list (a resting key is never dropped).
-    expect(sent.slice(2).map(attempt => attempt.headers.get('authorization'))).toEqual(['Bearer sk-b'])
-  })
-
   it('re-signs an x-api-key request in its own scheme, not Bearer', async () => {
     install({
       current: buildUserAgentIndex({ anthropic: { api: 'anthropic-messages', baseURL: 'https://api.anthropic.com/v1' } }),
@@ -854,18 +776,16 @@ describe('multi-key request signing and failover', () => {
         { ref: 'B', value: 'sk-ant-b' },
       ],
     })
-    statuses = [401]
     await globalThis.fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': 'route-default', 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: 'claude-x' }),
     })
-    expect(sent).toHaveLength(2)
+    expect(sent).toHaveLength(1)
     expect(sent[0]?.headers.get('x-api-key')).toBe('sk-ant-a')
     expect(sent[0]?.headers.get('authorization')).toBeNull()
-    expect(sent[1]?.headers.get('x-api-key')).toBe('sk-ant-b')
     // The unrelated header survives every attempt.
-    expect(sent[1]?.headers.get('anthropic-version')).toBe('2023-06-01')
+    expect(sent[0]?.headers.get('anthropic-version')).toBe('2023-06-01')
   })
 
   it('refuses an empty managed pool without sending the original seat credential', async () => {
@@ -899,93 +819,6 @@ describe('multi-key request signing and failover', () => {
       headers: { authorization: 'Bearer sk-b' },
     })
     expect(sent[1]?.headers.get('authorization')).toBe('Bearer sk-b')
-  })
-
-  /**
-   * A relay that fans one route out over several upstream accounts answers a
-   * model only SOME of them carry with a 404 naming the model. That is a fact
-   * about the key's group, not about the request, so it must fail over — while a
-   * bare 404 (a wrong path) must still be returned at once.
-   */
-  describe('a model the key\'s upstream group does not carry', () => {
-    /** The answer wangru-style relays send when an account's group lacks the model. */
-    const unserved = (model: string): string =>
-      `{"message":"Model \\"${model}\\" is not supported by any configured account in this group","type":"model_not_found"}`
-
-    function installGrouped(): void {
-      install({
-        current: buildUserAgentIndex({
-          grouped: { api: 'openai-completions', baseURL: 'https://grouped.example.com/v1' },
-        }),
-        keys: async () => [
-          { ref: 'G1', value: 'sk-g1' },
-          { ref: 'G2', value: 'sk-g2' },
-        ],
-      })
-    }
-
-    it('asks the next key instead of returning the 404', async () => {
-      installGrouped()
-      statuses = [404]
-      bodies = [unserved('gpt-6.1-sol')]
-      const response = await globalThis.fetch('https://grouped.example.com/v1/chat/completions', {
-        method: 'POST',
-        body: JSON.stringify({ model: 'gpt-6.1-sol' }),
-      })
-      expect(sent.map(call => call.headers.get('authorization'))).toEqual(['Bearer sk-g1', 'Bearer sk-g2'])
-      expect(response.status).toBe(200)
-    })
-
-    it('still returns a bare 404 without asking another key', async () => {
-      installGrouped()
-      statuses = [404]
-      bodies = ['404 page not found']
-      const response = await globalThis.fetch('https://grouped.example.com/v1/chat/completions', {
-        method: 'POST',
-        body: JSON.stringify({ model: 'gpt-6.1-sol' }),
-      })
-      expect(sent).toHaveLength(1)
-      expect(response.status).toBe(404)
-    })
-
-    it('benches the (key, model) pair and leaves the key free for its other models', async () => {
-      installGrouped()
-      statuses = [404]
-      bodies = [unserved('gpt-6.1-sol')]
-      await globalThis.fetch('https://grouped.example.com/v1/chat/completions', {
-        method: 'POST',
-        body: JSON.stringify({ model: 'gpt-6.1-sol' }),
-      })
-      expect(sent).toHaveLength(2)
-      // The same model now starts on the key that serves it.
-      await globalThis.fetch('https://grouped.example.com/v1/chat/completions', {
-        method: 'POST',
-        body: JSON.stringify({ model: 'gpt-6.1-sol' }),
-      })
-      expect(sent[2]?.headers.get('authorization')).toBe('Bearer sk-g2')
-      // A different model is not affected: G1 still leads.
-      await globalThis.fetch('https://grouped.example.com/v1/chat/completions', {
-        method: 'POST',
-        body: JSON.stringify({ model: 'glm-4' }),
-      })
-      expect(sent[3]?.headers.get('authorization')).toBe('Bearer sk-g1')
-    })
-
-    it('names the real cause when every key refuses the same model', async () => {
-      installGrouped()
-      statuses = [404, 404]
-      bodies = [unserved('gpt-6.1-sol'), unserved('gpt-6.1-sol')]
-      const response = await globalThis.fetch('https://grouped.example.com/v1/chat/completions', {
-        method: 'POST',
-        body: JSON.stringify({ model: 'gpt-6.1-sol' }),
-      })
-      expect(sent).toHaveLength(2)
-      expect(response.status).toBe(404)
-      const body = await response.json() as { message: string }
-      expect(body.message).toContain('not supported by any configured account in this group')
-      expect(body.message).toContain('all 2 keys of this provider refused model "gpt-6.1-sol"')
-      expect(body.message).toContain('Keys panel')
-    })
   })
 })
 

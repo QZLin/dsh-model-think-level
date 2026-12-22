@@ -762,4 +762,78 @@ describe('teardownEditorTabs', () => {
     expect(document.querySelectorAll('[data-bre-footer]')).toHaveLength(0)
     expect((root.querySelector('.editorActions') as HTMLElement).textContent).toContain('Create')
   })
+
+  it('classifies DSH 0.3 FoldSection editors and read-only ApiKeyInput displays', () => {
+    const root = document.createElement('div')
+    root.innerHTML = `
+      <ul class="rows">
+        <li class="rowCard rowCardOpen">
+          <div class="rowHead"><span class="rowName">AgentRouter</span></div>
+          <div class="bre-headers-host" data-edit="1" data-bre-provider="agentrouter"></div>
+          <div class="jrmgQW_editor">
+            <div class="jrmgQW_field">
+              <span class="jrmgQW_fieldLabel">API key</span>
+              <div class="jrmgQW_keyDisplay"><span class="jrmgQW_keyMasked">sk-•••123</span><button type="button">Replace</button></div>
+            </div>
+            <section class="jrmgQW_fold" aria-label="Models">
+              <div class="jrmgQW_foldHead">
+                <button type="button" class="jrmgQW_foldToggle" aria-expanded="true">Models</button>
+                <span class="jrmgQW_foldActions"><button type="button" class="jrmgQW_secondaryButton">Fetch available models</button></span>
+              </div>
+              <div class="jrmgQW_foldBody">
+                <div class="jrmgQW_modelList">
+                  <div class="jrmgQW_modelEntry">
+                    <div class="jrmgQW_modelRow">
+                      <span class="jrmgQW_modelGrip"></span>
+                      <button type="button" class="jrmgQW_modelSummary" aria-label="Model options 1"><span class="jrmgQW_modelSummaryId">gpt-6-astra</span></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="jrmgQW_fold" aria-label="Advanced settings">
+              <div class="jrmgQW_foldHead">
+                <button type="button" class="jrmgQW_foldToggle" aria-expanded="false">Advanced settings</button>
+              </div>
+              <div class="jrmgQW_foldBody" hidden>
+                <label class="jrmgQW_field"><span class="jrmgQW_fieldLabel">Display name</span><input aria-label="Display name" value="AgentRouter" /></label>
+                <label class="jrmgQW_field"><span class="jrmgQW_fieldLabel">Base URL</span><input aria-label="Base URL" value="https://ps.air-outer.com/v1" /></label>
+                <label class="jrmgQW_field"><span class="jrmgQW_fieldLabel">API protocol</span><select aria-label="API protocol"><option value="openai-responses">OpenAI Responses</option></select></label>
+                <div class="jrmgQW_field"><span class="jrmgQW_fieldLabel">Retry policy</span><select><option value="">Default</option></select><details class="jrmgQW_retryFold"><summary>Backoff</summary></details></div>
+              </div>
+            </section>
+            <div class="jrmgQW_editorActions">
+              <button class="jrmgQW_secondaryButton" type="button">Cancel</button>
+              <button class="jrmgQW_primaryButton" type="button">Apply</button>
+            </div>
+          </div>
+        </li>
+      </ul>
+    `
+    const host = root.querySelector('.bre-headers-host') as HTMLElement
+    host.appendChild(tabBar())
+    const pane = document.createElement('div')
+    pane.className = 'bre-headers'
+    host.appendChild(pane)
+    document.body.appendChild(root)
+
+    reconcileEditorTabs(root, depsFor('en'), createEditorTabsState())
+
+    const card = root.querySelector('li.rowCard') as HTMLElement
+    expect(card.classList.contains('bre-tabbed')).toBe(true)
+    const folds = Array.from(root.querySelectorAll<HTMLElement>('section.jrmgQW_fold'))
+    expect(folds[0]?.getAttribute('data-bre-region')).toBe('models')
+    const advancedBody = folds[1]?.querySelector<HTMLElement>('.jrmgQW_foldBody')
+    expect(advancedBody?.hidden).toBe(false)
+    const providerFields = Array.from(root.querySelectorAll<HTMLElement>('[data-bre-region="provider"]'))
+    // API key field + Display name + Base URL + API protocol + Retry policy (+ key list host)
+    expect(providerFields.length).toBeGreaterThanOrEqual(5)
+    const keyField = root.querySelector<HTMLElement>('.jrmgQW_field')!
+    expect(keyField.classList.contains('bre-key-managed')).toBe(true)
+    // Nested retry backoff disclosure keeps its user-controlled closed state.
+    expect((root.querySelector('details.jrmgQW_retryFold') as HTMLDetailsElement).open).toBe(false)
+
+    teardownEditorTabs()
+    expect(advancedBody?.hidden).toBe(true)
+  })
 })

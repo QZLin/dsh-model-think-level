@@ -101,6 +101,10 @@ const FOOTER_PATH = 'path'
  * group starts collapsed; with the tab bar in charge it must stay expanded).
  * The value records the state the pass found, so cleanup can restore it. */
 const DETAILS_MEMO_ATTR = 'data-bre-details'
+/** Remembers a 0.3+ `FoldSection` (`section.fold > .foldBody[hidden]`) whose
+ * body this pass un-hid so its classified fields or model list are visible
+ * under their own tabs. */
+const FOLD_BODY_MEMO_ATTR = 'data-bre-fold-body'
 
 /** The plugin's request-header mount inside a provider card. It stays visible
  * on every tab — it carries the tab bar; only the section inside it is a pane. */
@@ -163,7 +167,8 @@ const EDITOR_PROBE =
  * together with the identity fields; anything up to this boundary is a group
  * to step inside, and the boundary itself is where the sorting stops (model
  * rows carry inputs of their own, which must never sort as provider fields). */
-const MODELS_TERMINAL = '[class*="modelCatalog"], [class*="modelList"], [class*="modelEntry"]'
+const MODELS_TERMINAL =
+  '[class*="modelCatalog"], [class*="modelList"], [class*="modelEntry"], section[class*="fold"]:has([class*="modelList"], [class*="modelEntry"], [class*="addModelButton"])'
 
 /** A provider card: a row with an open editor, or the create-provider card. */
 const CARD_PROBE = '[class*="rowCard"], [class*="addCard"], li'
@@ -355,6 +360,10 @@ export function teardownEditorTabs(): void {
     group.removeAttribute('open')
     group.removeAttribute(DETAILS_MEMO_ATTR)
   }
+  for (const foldBody of Array.from(document.querySelectorAll<HTMLElement>(`[${FOLD_BODY_MEMO_ATTR}]`))) {
+    if (foldBody.getAttribute(FOLD_BODY_MEMO_ATTR) === 'hidden') foldBody.hidden = true
+    foldBody.removeAttribute(FOLD_BODY_MEMO_ATTR)
+  }
   // The reveal eye is the one node this pass inserts into official DOM, so it
   // needs the same stray sweep: whatever card it was left on, it goes — with
   // the mask restored to the input it was unmasking.
@@ -468,6 +477,18 @@ function classifyChildren(container: HTMLElement, regions: BodyRegionsDraft, dep
       regions.models ??= child
       continue
     }
+    if (child.matches('section[class*="fold"]')) {
+      // 0.3+ `FoldSection`: without model controls (matched by MODELS_TERMINAL
+      // above), this is the "Advanced settings" fold holding `displayName`,
+      // `baseURL`, `api`, and `retryPolicy`. Step into its `.foldBody` so each
+      // field is tagged individually for the `provider` tab and the `.foldHead`
+      // heading can be hidden by CSS.
+      const foldBody = child.querySelector<HTMLElement>(':scope > [class*="foldBody"]')
+      if (foldBody !== null) {
+        classifyChildren(foldBody, regions, depth + 1)
+        continue
+      }
+    }
     if (child.querySelector(EDITOR_PROBE) !== null) {
       // A grouping wrapper — fields and the model list together. Step inside.
       classifyChildren(child, regions, depth + 1)
@@ -477,7 +498,7 @@ function classifyChildren(container: HTMLElement, regions: BodyRegionsDraft, dep
       regions.actions ??= child
       continue
     }
-    if (child.querySelector('input, select, textarea') !== null) {
+    if (child.querySelector('input, select, textarea, [class*="keyDisplay"]') !== null) {
       regions.fields.push(child)
       continue
     }
@@ -690,9 +711,24 @@ function cleanupCard(card: HTMLElement): void {
  */
 function forceGroupsOpen(body: HTMLElement): void {
   for (const group of Array.from(body.querySelectorAll('details'))) {
+    // 0.3+ `RetryPolicyEditor` renders its backoff parameters inside a nested
+    // `<details class="...retryFold">`, which belongs to that field's own
+    // disclosure and must keep its user-controlled open/closed state.
+    if (group.matches('[class*="retryFold"]')) continue
     if (group.hasAttribute('open')) continue
     setAttr(group, DETAILS_MEMO_ATTR, 'closed')
     setAttr(group, 'open', '')
+  }
+  // 0.3+ `FoldSection` collapses its `<div class="...foldBody" hidden>` by
+  // default (`customizedOpen = false` on `ProviderEditor`). Un-hide it so the
+  // identity fields inside it show on the `provider` tab (and a folded model
+  // section shows on the `models` tab); remember the prior `hidden` state so
+  // `restoreGroups` hands the official fold back intact.
+  for (const foldBody of Array.from(body.querySelectorAll<HTMLElement>('section[class*="fold"] > [class*="foldBody"]'))) {
+    if (!foldBody.hasAttribute(FOLD_BODY_MEMO_ATTR)) {
+      setAttr(foldBody, FOLD_BODY_MEMO_ATTR, foldBody.hidden ? 'hidden' : 'open')
+    }
+    if (foldBody.hidden) foldBody.hidden = false
   }
 }
 
@@ -702,5 +738,8 @@ function restoreGroups(card: HTMLElement): void {
     group.removeAttribute('open')
     group.removeAttribute(DETAILS_MEMO_ATTR)
   }
+  for (const foldBody of Array.from(card.querySelectorAll<HTMLElement>(`[${FOLD_BODY_MEMO_ATTR}]`))) {
+    if (foldBody.getAttribute(FOLD_BODY_MEMO_ATTR) === 'hidden') foldBody.hidden = true
+    foldBody.removeAttribute(FOLD_BODY_MEMO_ATTR)
+  }
 }
-

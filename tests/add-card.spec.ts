@@ -513,4 +513,39 @@ describe('the create-provider card', () => {
     expect(broken.card.querySelector(`.${CREATE_HOST_CLASS}`)).toBeNull()
     expect(healthy.card.querySelector(`.${CREATE_HOST_CLASS}`)).not.toBeNull()
   })
+
+  it('switches and hides DSH 0.3 SegmentedControl (role="radiogroup" / role="radio") mode pickers', () => {
+    const root = document.createElement('div')
+    root.innerHTML = `
+      <div class="jrmgQW_addCard">
+        <div class="jrmgQW_addModes">
+          <div role="radiogroup">
+            <button type="button" role="radio" id=":r1:-catalog" aria-checked="true">Built-in</button>
+            <button type="button" role="radio" id=":r1:-custom" aria-checked="false">Custom</button>
+          </div>
+        </div>
+        <div class="jrmgQW_addPanel" id=":r1:-catalog-panel"></div>
+        <div class="jrmgQW_addPanel" id=":r1:-custom-panel" hidden>
+          <label class="jrmgQW_field"><input aria-label="Provider ID" value="acme" /></label>
+          <label class="jrmgQW_field"><input type="password" aria-label="API key" value="" /></label>
+          <label class="jrmgQW_field"><select aria-label="API protocol"><option value="openai-completions">OpenAI</option></select></label>
+        </div>
+      </div>
+    `
+    const customRadio = root.querySelector<HTMLButtonElement>('#\\:r1\\:-custom')!
+    const catalogPanel = root.querySelector<HTMLElement>('#\\:r1\\:-catalog-panel')!
+    const customPanel = root.querySelector<HTMLElement>('#\\:r1\\:-custom-panel')!
+    customRadio.addEventListener('click', () => {
+      customRadio.setAttribute('aria-checked', 'true')
+      catalogPanel.hidden = true
+      customPanel.hidden = false
+    })
+    document.body.appendChild(root)
+
+    reconcileAddCards(root, deps(), state)
+
+    expect(customRadio.getAttribute('aria-checked')).toBe('true')
+    expect(root.querySelector('[role="radiogroup"]')?.classList.contains(MODE_PICKER_CLASS)).toBe(true)
+    expect(customPanel.querySelector(`.${CREATE_HOST_CLASS}`)).not.toBeNull()
+  })
 })

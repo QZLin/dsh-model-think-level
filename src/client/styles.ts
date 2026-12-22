@@ -2258,13 +2258,13 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    that changed its markup simply keeps its own stacked layout. The endpoint
    field opts out: its family chip + title row is its own shape (the design's
    endpoint row), and its title carries the 更多端点 toggle besides. */
-.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] .field:not([data-bre-endpoint-field]) {
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([data-bre-endpoint-field]):not(.bre-key-managed) {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
   align-items: center;
   column-gap: 8px;
 }
-.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] .field:not([data-bre-endpoint-field]) > label {
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([data-bre-endpoint-field]):not(.bre-key-managed) > label {
   display: contents;
 }
 /* The input sits BESIDE its label — the same two-column shape on every card,
@@ -2272,8 +2272,9 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    label of its own (the provider id on the create card) spans the form instead
    of squeezing into the label column. The endpoint field's input keeps its own
    grid's second column — the same specificity race, won back explicitly. */
-.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] .field > input { grid-column: 2; }
-.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] .field:not(:has(> label)) > input { grid-column: 1 / -1; }
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not(.bre-key-managed) > :is(input, select, .bre-protocol-cards, [class*='keyInput'], [class*='keyDisplay']) { grid-column: 2; }
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not(.bre-key-managed) > :is(p, [class*='Hint'], [class*='error'], [class*='retryBody']) { grid-column: 2; }
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not(.bre-key-managed):not(:has(> label, > [class*='fieldLabel'])) > input { grid-column: 1 / -1; }
 .bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] [data-bre-endpoint-field] > input { grid-column: 2; }
 /* The extra address rows need no indent of their own: their chip is the same
    fixed 96px prefix the field's chip takes, so the row's input already sits in
@@ -2353,7 +2354,23 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    "Customized" disclosure. Under the tabs the grouping is the panes' job: the
    group stays expanded (the pass forces it open) and its summary row — now a
    toggle with nothing left to toggle — steps aside. */
-.bre-tabbed [data-bre-editor-body] details > summary {
+.bre-tabbed [data-bre-editor-body] details:not([class*='retryFold']) > summary {
+  display: none !important;
+}
+
+/* 0.3+ FoldSection replaces details.customized with section.fold whose
+   .foldHead toggles .foldBody[hidden]. On the provider tab, the
+   Advanced-settings fold's heading and top divider step aside so its fields
+   (displayName, baseURL, api, retryPolicy)
+   join the card's primary fields cleanly. */
+.bre-tabbed [data-bre-editor-body] section[class*='fold']:not([data-bre-region='models']) {
+  border-top: none;
+  padding-top: 0;
+}
+.bre-tabbed [data-bre-editor-body] section[class*='fold']:not([data-bre-region='models']) > [class*='foldHead'] {
+  display: none !important;
+}
+.bre-tabbed:not([data-bre-tab='provider']) [data-bre-editor-body] section[class*='fold']:not([data-bre-region='models']) {
   display: none !important;
 }
 
@@ -2388,6 +2405,23 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] section[class*='modelCatalog'] {
   border-top: none;
   padding-top: 0;
+}
+.bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] section[class*='fold'][data-bre-region='models'] {
+  border-top: none;
+  padding-top: 0;
+}
+
+/* On 0.3+, the Models FoldSection head renders a fold-toggle button ("模型" /
+   "Models") as its first child; the tab bar above already names the Models
+   pane, and forceGroupsOpen keeps the body unfolded, so the redundant fold
+   toggle steps aside while foldMeta / textAction (恢复默认) and
+   foldActions (获取可用模型 + 自动获取思考等级) stay on opposite ends. */
+.bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] section[class*='fold'][data-bre-region='models'] > [class*='foldHead'] > [class*='foldToggle'],
+.bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] section[class*='fold'][data-bre-region='models'] > [class*='foldHead'] > [class*='foldTitle'] {
+  display: none;
+}
+.bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] section[class*='fold'][data-bre-region='models'] > [class*='foldHead'] > [class*='foldActions'] {
+  gap: 8px;
 }
 
 /* The catalogue heading names a box this pane has already named for the user:
@@ -2539,6 +2573,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 /* Hiding just the input leaves newer hosts' input wrapper (height/padding)
    behind. Collapse that wrapper too without removing host-owned form nodes. */
 .bre-key-managed > :is(div, span):has(input) { display: none; }
+.bre-key-managed > [class*='keyDisplay'] { display: none; }
 
 /* The official label/help and the scope probe share a compact header. Grid
    keeps the action on the first line and validation copy on its own line;
@@ -4661,102 +4696,6 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   line-height: 17px;
   color: var(--bre-ink-3);
 }
-.bre-config-auto-card {
-  padding: 14px 16px;
-}
-.bre-config-auto-card .bre-config-card-title {
-  line-height: 20px;
-}
-.bre-config-auto-summary {
-  margin: 0;
-  font-size: 11.5px;
-}
-.bre-config-auto-card .bre-config-card-body {
-  margin-top: 12px;
-  padding-top: 12px;
-}
-.bre-config-auto-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.bre-config-auto-field {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-}
-.bre-config-auto-label {
-  color: var(--bre-ink-2);
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 16px;
-}
-.bre-config-auto-control {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--bre-line-2);
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-elevated, #ffffff);
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-  cursor: text;
-}
-.bre-config-auto-control:hover {
-  border-color: var(--bre-ink-4);
-}
-.bre-config-auto-control:focus-within {
-  border-color: var(--bre-accent-line);
-  box-shadow: 0 0 0 2px var(--bre-accent-weak);
-}
-.bre-config-auto-input {
-  box-sizing: border-box;
-  flex: 1 1 0;
-  min-width: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  outline: none;
-  background: transparent;
-  color: var(--bre-ink-1);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 20px;
-  appearance: textfield;
-}
-.bre-config-auto-input::-webkit-inner-spin-button,
-.bre-config-auto-input::-webkit-outer-spin-button {
-  margin: 0;
-  -webkit-appearance: none;
-}
-.bre-config-auto-unit {
-  flex: none;
-  color: var(--bre-ink-3);
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 16px;
-  user-select: none;
-}
-@media (max-width: 420px) {
-  .bre-config-auto-fields { grid-template-columns: minmax(0, 1fr); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .bre-config-auto-control { transition: none; }
-}
 .bre-config-card-body {
   margin-top: 10px;
   padding-top: 10px;
@@ -4935,344 +4874,6 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   white-space: nowrap;
   border: 0;
 }
-
-/* ---- Auto-continue chip: the in-session chain indicator ----
-   It rides the composer stat line, right of the context meter, so it borrows
-   that row's height (22px) without changing it. The order of information is
-   fixed: a verb says what is happening, the ring then the exact number say how
-   long is left, and the quiet fraction says how many tries remain — a ceiling
-   is not a reading. The slot is ours and stays empty while no chain runs. */
-.bre-ac-host { display: inline-flex; align-items: center; }
-.bre-ac { position: relative; display: inline-flex; align-items: center; }
-.bre-ac-group { display: inline-flex; align-items: center; gap: 4px; }
-.bre-ac-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 8px 0 7px;
-  border: 1px solid transparent;
-  border-radius: var(--bre-r-pill);
-  background: var(--bre-surface);
-  color: var(--bre-ink-2);
-  font: inherit;
-  font-size: 11.5px;
-  line-height: 1;
-  font-weight: 500;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: background var(--bre-t) var(--bre-ease), border-color var(--bre-t) var(--bre-ease), color var(--bre-t) var(--bre-ease);
-}
-.bre-ac-chip:hover { background: var(--bre-hover); }
-.bre-ac-chip:focus-visible { outline: 2px solid var(--bre-accent-line); outline-offset: 1px; }
-.bre-ac-text { font-weight: 500; }
-.bre-ac-num { font-weight: 600; }
-.bre-ac-ratio { font-size: 10.5px; font-weight: 400; opacity: .72; }
-.bre-ac-hint { font-size: 10.5px; font-weight: 400; opacity: .8; }
-.bre-ac-caret { width: 11px; height: 11px; flex: none; margin-left: -1px; opacity: .5; }
-.bre-ac-tick { width: 12px; height: 12px; flex: none; opacity: .9; }
-
-/* The countdown ring: the arc is the time that is LEFT, shrinking clockwise.
-   A ring is the only honest way to draw a quantity that is running out —
-   the circumference is the whole wait, the gap is what already elapsed. */
-.bre-ac-ring { position: relative; display: inline-flex; width: 13px; height: 13px; flex: none; }
-.bre-ac-ring svg { width: 13px; height: 13px; transform: rotate(-90deg); }
-.bre-ac-ring-track, .bre-ac-ring-fill { fill: none; stroke-width: 2; }
-.bre-ac-ring-track { stroke: var(--bre-accent-line); }
-.bre-ac-ring-fill { stroke: var(--bre-accent); stroke-linecap: round; transition: stroke-dashoffset .5s linear; }
-
-/* waiting is the only state that asks for attention: the system is working
-   on the user's behalf, so it paints in the accent family, not in a warning. */
-.bre-ac-chip-waiting {
-  border-color: var(--bre-accent-line);
-  background: var(--bre-accent-weak);
-  color: var(--bre-accent-ink);
-}
-.bre-ac-chip-waiting:hover { background: color-mix(in srgb, var(--bre-accent-weak) 84%, var(--bre-accent)); }
-.bre-ac-chip-waiting .bre-ac-ratio { color: var(--bre-accent-ink); opacity: .62; }
-
-/* Already sent: it needs no attention any more, so it drops back to neutral. */
-.bre-ac-chip-sent { background: transparent; border-color: var(--bre-line-2); color: var(--bre-ink-3); }
-.bre-ac-chip-sent .bre-ac-tick { color: var(--bre-ok); opacity: .85; }
-
-/* Stood down: a settled state, with the reset one click away rather than
-   three (the settings pane used to be the only way back). */
-.bre-ac-chip-exhausted { background: var(--bre-hover); color: var(--bre-ink-3); cursor: default; }
-.bre-ac-chip-exhausted .bre-ac-tick { color: var(--bre-ink-4); }
-.bre-ac-reset {
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--bre-line-2);
-  border-radius: var(--bre-r-pill);
-  background: var(--bre-surface);
-  color: var(--bre-ink-2);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  transition: border-color var(--bre-t) var(--bre-ease), color var(--bre-t) var(--bre-ease);
-}
-.bre-ac-reset:hover { border-color: var(--bre-accent-line); color: var(--bre-accent-ink); }
-.bre-ac-more {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--bre-ink-3);
-  cursor: pointer;
-}
-.bre-ac-more:hover { background: var(--bre-hover); color: var(--bre-ink); }
-.bre-ac-more:focus-visible { outline: 2px solid var(--bre-accent-line); outline-offset: 1px; }
-.bre-ac-more-icon { width: 13px; height: 13px; }
-
-/* The popover carries the sentence that cannot fit in 22px: why the chain
-   exists, what it will do next, and how the user takes over. */
-.bre-ac-pop {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
-  z-index: 1200;
-  width: 244px;
-  padding: 10px 10px 8px;
-  border: 1px solid var(--bre-line-2);
-  border-radius: var(--bre-r-md);
-  background: var(--bre-surface);
-  box-shadow: var(--bre-shadow-pop);
-  display: flex;
-  flex-direction: column;
-}
-.bre-ac-pop-head { display: flex; align-items: center; gap: 8px; padding: 1px 2px 7px; }
-.bre-ac-pop-title { font-size: 12px; font-weight: 600; color: var(--bre-ink); }
-.bre-ac-pop-badge {
-  margin-left: auto;
-  padding: 1px 7px;
-  border-radius: var(--bre-r-pill);
-  background: var(--bre-accent-weak);
-  color: var(--bre-accent-ink);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-}
-.bre-ac-pop-desc { margin: 0 2px 9px; font-size: 11.5px; line-height: 17px; color: var(--bre-ink-2); }
-.bre-ac-pop-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 0;
-  border-top: 1px solid var(--bre-line-1);
-}
-.bre-ac-action {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  padding: 6px 8px;
-  border-radius: var(--bre-r-sm);
-  font: inherit;
-  font-size: 12px;
-  color: var(--bre-ink-2);
-  cursor: pointer;
-}
-.bre-ac-action:hover { background: var(--bre-hover); color: var(--bre-ink); }
-.bre-ac-pop-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 7px 2px 1px;
-  border-top: 1px solid var(--bre-line-1);
-}
-.bre-ac-link {
-  border: 0;
-  padding: 0;
-  background: none;
-  font: inherit;
-  font-size: 11px;
-  color: var(--bre-ink-3);
-  cursor: pointer;
-}
-.bre-ac-link:hover { color: var(--bre-accent-ink); }
-.bre-ac-note { font-size: 10.5px; color: var(--bre-ink-4); }
-@media (prefers-reduced-motion: reduce) {
-  .bre-ac-ring-fill { transition: none; }
-}
-
-/* --- auto-continue: the trigger picker -------------------------------- */
-.bre-config-trigger-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 12px;
-}
-.bre-config-trigger-control { position: relative; }
-/* Same box as the two number fields, so the three controls read as one row
-   of settings rather than as three different widgets. */
-.bre-config-trigger-button {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  width: 100%;
-  min-height: 34px;
-  padding: 4px 10px;
-  border: 1px solid var(--bre-line-2);
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-elevated, #ffffff);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-.bre-config-trigger-button:hover { border-color: var(--bre-ink-4); }
-.bre-config-trigger-button:focus-visible {
-  outline: none;
-  border-color: var(--bre-accent-line);
-  box-shadow: 0 0 0 2px var(--bre-accent-weak);
-}
-.bre-config-chip {
-  display: inline-block;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--bre-line-1);
-  color: var(--bre-ink-2);
-  font-size: 11px;
-  line-height: 17px;
-}
-.bre-config-chip-more {
-  padding: 1px 2px;
-  background: none;
-  color: var(--bre-ink-3);
-}
-.bre-config-multiselect-empty { color: var(--bre-ink-3); font-size: 12px; }
-.bre-config-multiselect-caret { margin-left: auto; color: var(--bre-ink-3); font-size: 10px; }
-.bre-config-multiselect-pop {
-  /* Fixed, because the settings pane clips its own overflow. */
-  position: fixed;
-  z-index: 1300;
-  box-sizing: border-box;
-  max-height: min(460px, calc(100vh - 40px));
-  overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--bre-line-2);
-  border-radius: 12px;
-  background: var(--dsw-alias-bg-elevated, #ffffff);
-  box-shadow: var(--bre-shadow-pop);
-}
-.bre-config-code-group + .bre-config-code-group {
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid var(--bre-line-1);
-}
-.bre-config-code-group-title {
-  padding: 4px 8px 2px;
-  color: var(--bre-ink-3);
-  font-size: 11px;
-  font-weight: 600;
-}
-.bre-config-code-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 16px minmax(0, 152px) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-.bre-config-code-row:hover { background: var(--bre-line-1); }
-.bre-config-code-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-.bre-config-check {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid var(--bre-line-2);
-  border-radius: 4px;
-  background: var(--dsw-alias-bg-elevated, #ffffff);
-}
-.bre-config-code-input:focus-visible + .bre-config-check {
-  border-color: var(--bre-accent-line);
-  box-shadow: 0 0 0 2px var(--bre-accent-weak);
-}
-.bre-config-check-on {
-  border-color: var(--bre-accent-ink);
-  background: var(--bre-accent-ink);
-}
-.bre-config-check-on::after {
-  content: '';
-  width: 8px;
-  height: 4px;
-  border-left: 1.6px solid #ffffff;
-  border-bottom: 1.6px solid #ffffff;
-  transform: rotate(-45deg) translateY(-1px);
-}
-.bre-config-code-name {
-  overflow: hidden;
-  color: var(--bre-ink-1);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bre-config-code-name-inner {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-}
-.bre-config-code-why {
-  overflow: hidden;
-  color: var(--bre-ink-3);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bre-config-code-tag {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-.bre-config-code-tag-continue { background: var(--bre-ok-weak); color: var(--bre-ok-ink); }
-.bre-config-code-tag-useless { background: var(--bre-danger-weak); color: var(--bre-danger); }
-.bre-config-code-tag-depends { background: var(--bre-line-1); color: var(--bre-ink-3); }
-.bre-config-multiselect-foot {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 4px;
-  padding: 7px 8px 3px;
-  border-top: 1px solid var(--bre-line-1);
-}
-.bre-config-link {
-  flex: none;
-  margin: 0;
-  padding: 3px 0;
-  border: none;
-  background: transparent;
-  color: var(--bre-accent-ink);
-  font-family: inherit;
-  font-size: 11.5px;
-  line-height: 18px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.bre-config-link:hover { text-decoration: underline; }
-.bre-config-link:focus-visible { outline: 2px solid var(--bre-accent-line); outline-offset: 2px; border-radius: 3px; }
-.bre-config-link:disabled { opacity: 0.5; cursor: default; text-decoration: none; }
-.bre-config-link-quiet { margin-right: auto; color: var(--bre-ink-3); }
-.bre-config-link-quiet:hover { color: var(--bre-accent-ink); }
 
 /* ---------------------------------------------------------------------------
    Failure detail: the 「查看详情」 text run appended to an official failure row,

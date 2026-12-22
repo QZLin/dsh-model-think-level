@@ -483,7 +483,7 @@ describe('the row status', () => {
         state({
           entries: [
             row({ ref: 'A', masked: 'sk-a...a1', models: ['glm-4'] }),
-            row({ ref: 'B', masked: 'sk-b...b1', models: ['glm-4'], rest: { remainingMs: 42_000, failures: 2 } }),
+            row({ ref: 'B', masked: 'sk-b...b1', models: ['glm-4'] }),
             row({ ref: 'C', masked: 'sk-c...c1', models: ['glm-4'], enabled: false }),
             row({ ref: 'D', masked: 'sk-d...d1' }),
           ],

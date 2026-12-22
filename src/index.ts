@@ -32,7 +32,6 @@ import {
   DIAG_PATH,
   FINGERPRINT_PATH,
   HEADERS_CONFIG_PATH,
-  HISTORY_COMPAT_PATH,
   IMAGE_CONFIG_PATH,
   KEY_INDEX_PATH,
   ORDER_PATH,
@@ -74,11 +73,10 @@ import {
   type KeyIndexEntry,
 } from './key-index.js'
 import { acquireKeyMutation } from './key-mutation-queue.js'
-import { keyRest, keysForModel, restKeyOf, type KeyCandidate, type ServingKnowledge } from './key-route-core.js'
+import { keysForModel, type KeyCandidate, type ServingKnowledge } from './key-route-core.js'
 import { keyServesFilePath, readKeyServes, servesOfRoute, withServes, withoutServes, writeKeyServes, type KeyServesDocument } from './key-serves.js'
 import { commitUiOrderGuarded, readUiOrder, uiOrderFilePath } from './order-store.js'
 import { readCamouflage, setRouteCamouflage } from './camouflage-store.js'
-import { readHistoryCompat, setRouteHistoryCompat } from './history-compat-store.js'
 import { CAMOUFLAGE_PRESETS, isCamouflagePreset } from './camouflage.js'
 import { collectKeyListings, mergeKeyListings } from './multi-key-listing.js'
 import { listingTargetsOf, type ProbeTarget } from './key-probe.js'
@@ -353,12 +351,6 @@ interface KeyEntryView {
   models?: readonly string[]
   /** The protocol this key pins, when it pins one (else the route's own). */
   protocol?: RouteProtocol
-  /**
-   * The key's cooldown, when it is resting after a failure: how long until it
-   * is a normal candidate again, and how many consecutive failures produced
-   * the period. Absent means the key is a normal candidate right now.
-   */
-  rest?: { readonly kind: string; readonly remainingMs: number; readonly failures: number }
 }
 
 /**
@@ -1640,12 +1632,10 @@ export function apply(ctx: Context, config: Config = {}): void {
     headerRetryTimers.add(timer)
   }
   const refreshHeaders = (): void => {
-    // Camouflage and history compatibility are independent switches: a route may
-    // ask for an identity, for old-topic recovery, or both, while the generic
-    // header override feature stays off.
+    // Camouflage is an independent switch: a route may ask for an identity
+    // while the generic header override feature stays off.
     const camouflage = readCamouflage().providers
-    const historyCompat = readHistoryCompat().providers
-    if (!resolved.uaOverride && Object.keys(camouflage).length === 0 && Object.keys(historyCompat).length === 0) {
+    if (!resolved.uaOverride && Object.keys(camouflage).length === 0) {
       overlaySource.current = emptyIndex()
       stopHeaderRetries()
       return
@@ -1663,7 +1653,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     const providers = isRecord(section) && isRecord(section['providers'])
       ? (section['providers'] as Record<string, Record<string, unknown>>)
       : {}
-    overlaySource.current = buildHeaderIndex(providers, camouflage, historyCompat)
+    overlaySource.current = buildHeaderIndex(providers, camouflage)
   }
   refreshHeaders()
   refreshKeyScopes()
@@ -2538,7 +2528,6 @@ export function apply(ctx: Context, config: Config = {}): void {
                 const probed = seat !== undefined && !refs.includes(seat) ? [...refs, seat] : refs
                 const facts = await displayCredentialFacts(credentials, probed, 250)
                 if (seat !== undefined && !refs.includes(seat) && !holdsNothing(facts[seat])) refs.push(seat)
-                const now = Date.now()
                 const entries: KeyEntryView[] = refs.map(ref => {
                   const fact = facts[ref]
                   const stored = listed.find(candidate => candidate.ref === ref)
@@ -2557,17 +2546,6 @@ export function apply(ctx: Context, config: Config = {}): void {
                   // the ticks follow what each key lists rather than a choice.
                   if (stored?.auto === true) (view as { auto?: boolean }).auto = true
                   if (stored?.protocol !== undefined) (view as { protocol?: RouteProtocol }).protocol = stored.protocol
-                  // The cooldown memory rides the view even though no row paints
-                  // a badge from it any more: the routing pool is the state's
-                  // source of truth, and the field carries what it sees.
-                  const rest = keyRest.stateOf(restKeyOf(route, ref), now)
-                  if (rest !== undefined) {
-                    ;(view as { rest?: KeyEntryView['rest'] }).rest = {
-                      kind: rest.kind,
-                      remainingMs: Math.max(0, rest.until - now),
-                      failures: rest.failures,
-                    }
-                  }
                   return view
                 })
                 const endpoints = routeEndpointsOf(document, route)
@@ -2947,9 +2925,6 @@ export function apply(ctx: Context, config: Config = {}): void {
                   return
                 }
                 forgetServes(route, ref)
-                // A new value is a new upstream account: whatever the old one
-                // refused says nothing about this one.
-                keyRest.clear(restKeyOf(route, ref))
               } else if (op === 'remove') {
                 const document = readKeyIndex(indexFile)
                 if (ref === undefined || (!hasKeyEntry(document, route, ref) && ref !== enabledNow())) {
@@ -3368,70 +3343,6 @@ export function apply(ctx: Context, config: Config = {}): void {
           },
         }),
       'dsh-model-think-level: camouflage route',
-    )
-
-    // The Responses history-compatibility switch, per route. Same-origin and
-    // POST-only for writes, like the camouflage route: the switch is read by the
-    // host's fetch seam, so the page needs this face to show and change it.
-    ctx.effect(
-      () =>
-        webServerCtx.webServer.register({
-          kind: 'exact',
-          path: HISTORY_COMPAT_PATH,
-          handler: async (req, res) => {
-            res.setHeader('cache-control', 'no-store')
-            if (!isTrustedRequest(req)) {
-              sendJson(res, 403, { ok: false, error: 'forbidden' })
-              return
-            }
-            if (req.method === 'GET') {
-              sendJson(res, 200, {
-                ok: true,
-                data: {
-                  providers: readHistoryCompat().providers,
-                  installed: requestSeamsInstalled(),
-                },
-              })
-              return
-            }
-            if (req.method !== 'POST') {
-              sendJson(res, 405, { ok: false, error: 'method not allowed' })
-              return
-            }
-            const body = await readJsonBody(req, 16_384)
-            if (!isRecord(body)) {
-              sendJson(res, 400, { ok: false, error: 'the body is not a JSON document' })
-              return
-            }
-            const route = body['route']
-            const enabled = body['enabled']
-            if (typeof route !== 'string' || route.length === 0) {
-              sendJson(res, 400, { ok: false, error: 'route is required' })
-              return
-            }
-            if (typeof enabled !== 'boolean') {
-              sendJson(res, 400, { ok: false, error: 'enabled must be a boolean' })
-              return
-            }
-            try {
-              const document = setRouteHistoryCompat(route, enabled)
-              // Rebuild the fetch index now: the very next request must already
-              // carry (or stop carrying) the recovery this save selected.
-              refreshHeaders()
-              // The reply carries the same state GET does. The pane paints the
-              // switch from this answer, so a document-only body would leave
-              // `installed` undefined and make a successful save claim the
-              // request seams are missing.
-              sendJson(res, 200, {
-                ok: true,
-                data: { providers: document.providers, installed: requestSeamsInstalled() },
-              })
-            } catch (error) {
-              sendJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) })
-            }
-          },
-        }),
-      'dsh-model-think-level: history-compat route',
     )
 
     // The request-header overlay's status, for the browser half. Same-origin

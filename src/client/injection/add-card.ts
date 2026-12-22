@@ -186,7 +186,7 @@ function applyAddCard(card: HTMLElement, deps: AddCardDeps, state: AddCardState)
 
 /** The field wrappers of a form, as the official page spells them: the element
  * that holds a single labelled control. */
-const FIELD_SELECTOR = '.field, label'
+const FIELD_SELECTOR = '.field, [class*="_field"], label'
 
 /**
  * The plugin's own surfaces inside a card — the keys list's host, the list
@@ -296,7 +296,12 @@ function pickerOf(card: HTMLElement): HTMLElement | undefined {
   const modes = card.querySelector<HTMLElement>(ADD_MODES_SELECTOR)
   if (modes === null) return undefined
   for (const child of Array.from(modes.children)) {
-    if (child instanceof HTMLElement && child.getAttribute('role') === 'tablist') return child
+    // Before 0.3 the mode switch carried `role="tablist"` with `role="tab"`
+    // options; 0.3's `SegmentedControl` renders `role="radiogroup"` with
+    // `role="radio"` options. Both are direct children of `addModes`.
+    if (child instanceof HTMLElement && ['tablist', 'radiogroup'].includes(child.getAttribute('role') ?? '')) {
+      return child
+    }
   }
   return undefined
 }
@@ -305,13 +310,14 @@ function pickerOf(card: HTMLElement): HTMLElement | undefined {
 function chooseCustomMode(card: HTMLElement, beforeClick: () => void): void {
   const picker = pickerOf(card)
   if (picker === undefined) return
-  for (const option of Array.from(picker.querySelectorAll<HTMLButtonElement>('[role="tab"]'))) {
+  for (const option of Array.from(picker.querySelectorAll<HTMLButtonElement>('[role="tab"], [role="radio"]'))) {
     if (!option.id.endsWith(CUSTOM_OPTION_SUFFIX)) continue
     // A disabled option is the official page's own "there is nothing to
     // declare": the switch stays exactly where it is, because it is the only
     // thing on the card that says so.
     if (option.disabled) return
-    if (option.getAttribute('aria-selected') !== 'true') {
+    const selected = option.getAttribute('aria-selected') === 'true' || option.getAttribute('aria-checked') === 'true'
+    if (!selected) {
       beforeClick()
       option.click()
     }

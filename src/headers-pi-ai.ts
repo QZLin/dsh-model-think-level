@@ -26,79 +26,14 @@ import {
 import { selectOverride, type HeaderIndex, type HeaderOverride } from './headers-core.js'
 import { anthropicRequestBaseUrl } from './listing.js'
 import {
-  classifyFailure,
-  clearRest,
   isHonoured,
-  isRestingFor,
-  keyRest,
   planKeys,
   recordRoutePlan,
-  restKeyOf,
   wireOf,
   WIRE_DISPATCH_HEADER,
-  type FailureKind,
   type KeyCandidate,
 } from './key-route-core.js'
 import { endpointFamilyOf, type RouteProtocol } from './key-refs.js'
-import {
-  degradeForHistory,
-  HISTORY_STAGES,
-  isHistoryStateMismatch,
-} from './history-compat.js'
-
-/**
- * The wire each (route, model) was last served on, learned from the request that
- * produced content.
- *
- * A route may hold two keys pinned to different protocols — one OpenAI-format
- * key and one Anthropic-format key, say — and then the first key in list order
- * is, for half the models, the wrong wire: the gateway rejects its body shape
- * before the model is ever reached and the answer only arrives through the
- * failover. That rejected round trip is paid on every request. Remembering the
- * protocol that actually served the model lets the next request start on the
- * right wire, so a mixed-protocol route settles after one request instead of
- * failing over forever.
- */
-const servedWire = new Map<string, RouteProtocol>()
-
-/**
- * The wire each (route, model) last failed on before any content streamed.
- *
- * An automatic key picks its wire from the model id, and a relay may not serve
- * that family at all (`/v1/messages` answering 404 for a key whose models all
- * list under `/v1/chat/completions`). Without a memory, every request pays the
- * rejected round trip again once the key's cooldown expires — and clearing the
- * fact on a later success would only restart the cycle, since the automatic
- * resolution would pick the family wire again. The refusal therefore persists
- * for the model: the automatic resolution falls back to the route's own wire,
- * the dispatch that always works, until the process restarts. Only a failure of
- * an AUTOMATIC resolution is recorded — a pinned key's refusal blames that
- * key's credential, not the family's wire — and a pin is never second-guessed
- * by this memory.
- */
-const failedWire = new Map<string, RouteProtocol>()
-
-/** Models in use are few, but a long-lived host can still churn through ids. */
-const WIRE_MEMORY_LIMIT = 256
-
-/** Record one wire fact for a model, dropping stale ids when the map grows. */
-function rememberWireFact(map: Map<string, RouteProtocol>, key: string, wire: RouteProtocol): void {
-  if (map.size >= WIRE_MEMORY_LIMIT) map.clear()
-  map.set(key, wire)
-}
-
-/**
- * Forget which wire served or failed which model.
- *
- * The memories are process-wide optimisations: they may be dropped at any time
- * without changing an answer, only the number of rejected round trips it takes
- * to find one. Tests (and a host that swaps its provider configuration) call
- * this to start from a clean slate.
- */
-export function resetWireMemories(): void {
-  servedWire.clear()
-  failedWire.clear()
-}
 
 /**
  * The protocol a key actually dispatches on this route, and how much the model
@@ -121,10 +56,9 @@ export interface PiAiHeaderSource {
   /**
    * undefined means this route has no key configuration; [] is a managed
    * empty pool and must never reuse the original signature.
-   * Optional live key resolver. When present, the proxy picks the ordered keys
-   * that may sign this request and (a) signs with each in turn, (b) re-dispatches
-   * the request through a pinned key's own protocol, and (c) fails over to the
-   * next key when a stream errors before any content is emitted.
+   * Optional live key resolver. When present, the proxy picks the best-ranked
+   * key that may sign this request and dispatches it once through its resolved
+   * wire protocol and endpoint.
    */
   keys?: (context: PiAiKeyContext) => Promise<readonly KeyCandidate[] | undefined>
 }
@@ -311,35 +245,6 @@ function withClaudeIdentityContext<T>(context: T): T {
   return context
 }
 
-/**
- * The text a stream error carries.
- *
- * pi-ai reports the provider's message in `error.message` (older shapes also use
- * `error.errorMessage`) and a short `reason` on the event itself. The words in
- * there are what tells a rate limit from a spent balance, which is the one
- * distinction the cooldown memory acts on, so all of them are read.
- */
-function errorTextOf(event: Record<string, unknown>): string {
-  const error = isRecord(event['error']) ? event['error'] : undefined
-  const parts: unknown[] = [error?.['message'], error?.['errorMessage'], event['reason']]
-  return parts.filter((part): part is string => typeof part === 'string').join(' ')
-}
-
-/**
- * Stream events that hand content to the caller. `start` is deliberately not
- * one of them: it has no downstream effect (the DSH bridge drops it), so a
- * history replay may safely repeat it.
- */
-const CONTENT_EVENTS = new Set([
-  'thinking_start', 'thinking_delta', 'thinking_end',
-  'text_start', 'text_delta', 'text_end',
-  'toolcall_start', 'toolcall_delta', 'toolcall_end',
-])
-
-function isContentEvent(type: unknown): boolean {
-  return typeof type === 'string' && CONTENT_EVENTS.has(type)
-}
-
 function modelsProxyOf(models: ObjectLike, source: PiAiHeaderSource): ObjectLike {
   return new Proxy(models, {
     get(target, property, receiver): unknown {
@@ -372,8 +277,7 @@ function modelsProxyOf(models: ObjectLike, source: PiAiHeaderSource): ObjectLike
         // Requests this proxy signs carry the wire-dispatch marker on top of
         // the header patch, so the fetch layer below applies its patch WITHOUT
         // re-signing them (see WIRE_DISPATCH_HEADER): the key, the wire and the
-        // endpoint are THIS seam's choice, and this seam's failover loop owns
-        // the retries. Constant value only — it is stripped in the fetch
+        // endpoint are THIS seam's choice. Constant value only — it is stripped in the fetch
         // wrapper before the request leaves the process.
         const markedTransformHeaders: HeaderTransformer = async (headers) => ({
           ...await transformHeaders(headers),
@@ -399,15 +303,11 @@ function modelsProxyOf(models: ObjectLike, source: PiAiHeaderSource): ObjectLike
         // A key may force its own protocol / endpoint AND a per-request apiKey.
         // When it does, re-dispatch straight to that protocol's streamSimple;
         // otherwise delegate to the route provider (still honouring the key).
-        // `avoid` keeps the attempt's resolution in step with the plan's: an
-        // automatic key must not re-pick the wire the plan already skipped.
         const startAttempt = async (
           candidate: KeyCandidate,
-          avoid?: RouteProtocol,
-          requestContext: unknown = context,
         ): Promise<AsyncIterable<Record<string, unknown>>> => {
           const api = typeof modelObject['api'] === 'string' ? modelObject['api'] as RouteProtocol : 'openai-completions'
-          const protocol = wireOf(candidate, api, modelId, avoid)
+          const protocol = wireOf(candidate, api, modelId)
           // An endpoint only rides along when its family is the one this request
           // actually speaks; a pin the route could not honour keeps its own URL.
           const honoured = isHonoured(candidate, api)
@@ -427,7 +327,7 @@ function modelsProxyOf(models: ObjectLike, source: PiAiHeaderSource): ObjectLike
             : selectedBaseUrl
           const switched = protocol !== api || baseUrl !== modelObject['baseUrl']
           if (!switched) {
-            return (streamSimple as UnknownFunction).call(target, model, requestContext, {
+            return (streamSimple as UnknownFunction).call(target, model, context, {
               ...options,
               apiKey: candidate.value,
               transformHeaders: markedTransformHeaders,
@@ -448,7 +348,7 @@ function modelsProxyOf(models: ObjectLike, source: PiAiHeaderSource): ObjectLike
           // The registry call the adapter normally makes folds the context for
           // us; this direct re-dispatch must do it itself or the target
           // implementation never sees the request's tool declarations.
-          const normalized = await normalizeDispatchedContext(requestContext)
+          const normalized = await normalizeDispatchedContext(context)
           const dispatchedContext = switchedToClaude ? withClaudeIdentityContext(normalized) : normalized
           const existingMetadata = isRecord(options['metadata']) ? options['metadata'] : undefined
           const suppliedUserId = existingMetadata?.['user_id']
@@ -489,148 +389,33 @@ function modelsProxyOf(models: ObjectLike, source: PiAiHeaderSource): ObjectLike
             return
           }
           const api = typeof modelObject['api'] === 'string' ? modelObject['api'] as RouteProtocol : 'openai-completions'
-          const servedKey = `${route ?? ''}\u0000${modelId ?? ''}`
-          // One decision, shared by both seams: fit for this model, the wire that
-          // served it last time, the wire that refused it last time, honour of
-          // each pin, the wire pool, and the keys that are cooling down — in that
-          // order of authority.
-          const avoidWire = failedWire.get(servedKey)
           const plan = planKeys(routeCandidates, {
             api,
             model: modelId,
-            preferredWire: servedWire.get(servedKey),
-            avoidWire,
-            isResting: candidate => isRestingFor(keyRest, route ?? '', candidate.ref, modelId, Date.now()),
           })
           // The plan is reproduced in `?diag=1`; it carries references and ranks,
           // never a key value.
           recordRoutePlan(route ?? '', plan, { model: modelId })
-          // The replay lives here — where the message context, the thing that
-          // has to be degraded, is available — but it is still a per-route
-          // opt-in: an unopened route keeps the ordinary error/failover path.
-          const recoversHistory = routeOverrideOf(source, model)?.historyCompat === true
-          const wireOfAttempt = (candidate: KeyCandidate): RouteProtocol =>
-            plan.entries.find(entry => entry.candidate === candidate)?.wire ?? wireOf(candidate, api, modelId, avoidWire)
-          /**
-           * The cooldown a failed attempt answers for. A refusal that names the
-           * model is a fact about the (key, model) pair — a relay whose accounts
-           * sit in different groups carries some models on one key and not the
-           * other — so it benches only that pair; everything else (a bad
-           * credential, a quota, a dead server) benches the key itself.
-           */
-          const restKeyFor = (candidate: KeyCandidate, kind: FailureKind): string =>
-            kind === 'unserved' && modelId !== undefined
-              ? restKeyOf(route ?? '', candidate.ref, modelId)
-              : restKeyOf(route ?? '', candidate.ref)
-          let lastErrorEvent: Record<string, unknown> | undefined
-          let lastError: unknown
-          for (const candidate of plan.ordered) {
-            // A foreign-history refusal is never repaired by rotating keys:
-            // every key reaches the same relay pool, so a rotation only
-            // multiplies the attempts. The inner loop re-enters `startAttempt`
-            // for THIS candidate with the history degraded one stage at a time.
-            let attemptContext: unknown = context
-            let historyStage = -1
-            let historyExhausted = false
-            let setupFailed = false
-            while (true) {
-              let stream: AsyncIterable<Record<string, unknown>>
-              try {
-                stream = await startAttempt(candidate, avoidWire, attemptContext)
-              } catch (error) {
-                // A synchronous setup failure (e.g. a missing client key) is a
-                // pre-content failure: bench the key and try the next one. An
-                // AUTOMATIC resolution's wire is marked refused for this model, so
-                // the next request resolves elsewhere; a pin's failure blames the
-                // credential, not the wire.
-                lastError = error
-                if (candidate.protocol === undefined) rememberWireFact(failedWire, servedKey, wireOfAttempt(candidate))
-                const kind = classifyFailure(undefined, error instanceof Error ? error.message : '') ?? 'refused'
-                keyRest.note(restKeyFor(candidate, kind), kind)
-                setupFailed = true
-                break
-              }
-              let committed = false
-              let contentStarted = false
-              let failed = false
-              let retried = false
-              for await (const event of stream) {
-                const type = isRecord(event) ? event['type'] : undefined
-                if (recoversHistory && type === 'error' && !contentStarted) {
-                  const text = errorTextOf(event as Record<string, unknown>)
-                  if (isHistoryStateMismatch(text)) {
-                    // The relay refused this history: either an item minted
-                    // under another backend resource, or a tool call replayed
-                    // without the reasoning item it was minted with — one
-                    // condition, two wordings. It says so either as a 400
-                    // (re-encoded by the fetch seam so its sentence survives)
-                    // or as a 200 stream's `response.failed`. Both reach this
-                    // seam as the same error event, which is why the repair
-                    // lives on the stream rather than on an HTTP status.
-                    for (let next = historyStage + 1; next < HISTORY_STAGES.length; next += 1) {
-                      const degraded = degradeForHistory(context, HISTORY_STAGES[next])
-                      if (degraded === undefined) continue
-                      attemptContext = degraded
-                      historyStage = next
-                      retried = true
-                      break
-                    }
-                    if (retried) break
-                    // Nothing left to remove: a replay would repeat the same
-                    // refusal, so surface it instead of failing over.
-                    lastErrorEvent = event as Record<string, unknown>
-                    historyExhausted = true
-                    break
-                  }
-                }
-                if (!committed) {
-                  if (type === 'error') {
-                    // The key was rejected before any content streamed: fail over,
-                    // and remember why so the next request does not start here.
-                    lastErrorEvent = event as Record<string, unknown>
-                    failed = true
-                    if (candidate.protocol === undefined) rememberWireFact(failedWire, servedKey, wireOfAttempt(candidate))
-                    const kind = classifyFailure(undefined, errorTextOf(event as Record<string, unknown>)) ?? 'refused'
-                    keyRest.note(restKeyFor(candidate, kind), kind)
-                    break
-                  }
-                  committed = true
-                  clearRest(keyRest, route ?? '', candidate.ref, modelId)
-                  // This is the wire that actually serves the model; start here
-                  // next time instead of paying the rejected round trip again.
-                  // The refused-wire memory is deliberately kept: a wire that
-                  // refused the model stays out of the automatic resolution.
-                  rememberWireFact(servedWire, servedKey, wireOfAttempt(candidate))
-                }
-                yield event
-                if (isContentEvent(type)) contentStarted = true
-              }
-              if (retried) continue
-              if (historyExhausted) {
-                if (lastErrorEvent !== undefined) yield lastErrorEvent
-                return
-              }
-              if (failed) break
-              return
+          const chosen = plan.ordered[0]
+          if (chosen === undefined) return
+          let stream: AsyncIterable<Record<string, unknown>>
+          try {
+            stream = await startAttempt(chosen)
+          } catch (error) {
+            yield {
+              type: 'error',
+              reason: 'error',
+              error: {
+                role: 'assistant',
+                content: [],
+                stopReason: 'error',
+                errorMessage: error instanceof Error ? error.message : 'No API key could serve this model.',
+                usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 },
+              },
             }
-            if (setupFailed) continue
-          }
-          if (lastErrorEvent !== undefined) {
-            yield lastErrorEvent
             return
           }
-          // Every key failed synchronously, before producing any event.
-          yield {
-            type: 'error',
-            reason: 'error',
-            error: {
-              role: 'assistant',
-              content: [],
-              stopReason: 'error',
-              errorMessage: lastError instanceof Error ? lastError.message : 'No API key could serve this model.',
-              usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 },
-            },
-          }
+          for await (const event of stream) yield event
         }
 
         return run()

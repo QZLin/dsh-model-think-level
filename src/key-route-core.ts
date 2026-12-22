@@ -1,14 +1,15 @@
 /**
  * The pure half of multi-key routing: given the ordered keys a provider route
  * may authenticate with and the model a request names, decide WHICH key signs
- * the request first, and — when that request fails — WHICH key to try next.
+ * the request.
  *
- * The rule the user asked for (Scheme A):
+ * Routing rules:
  *  - Keys are listed in preference order; index 0 is the default.
  *  - A model reachable through several keys goes to the FIRST key that can
  *    serve it.
  *  - A model only one key can serve sticks to that key.
- *  - When a request errors, the next capable key is tried.
+ *  - Each request is signed and sent once with the chosen key (no automatic
+ *    failover or cooldown).
  *
  * "Can serve" is read from TWO different kinds of knowledge, which are never
  * mixed up:
@@ -34,8 +35,7 @@
  * This module performs no I/O and knows nothing about credentials: the host
  * fills in each candidate's `value`, and the wire seam consumes the answer.
  *
- * On top of the model scope, three further signals decide the attempt order —
- * the same three a gateway such as magpie mixes into its dispatch:
+ * On top of the model scope, two further signals decide the dispatch order:
  *
  *  - WIRE FIT: a key is ranked by how much translation the model needs (its own
  *    family first, the route's default second, a different vendor's family
@@ -47,16 +47,9 @@
  *    otherwise;
  *  - HONOUR: a pin that crosses wire families without that family's endpoint
  *    cannot re-dispatch, so it trails the keys that can (it is never dropped: a
- *    lone key must still sign the request);
- *  - COOLDOWN: a key that just failed with a retryable status rests for a while
- *    instead of being charged the same failure again on the next request. A
- *    failure that names THIS model ({@link classifyFailure}'s `unserved`) rests
- *    only the (key, model) pair, so a key that carries one group's models and
- *    not another's keeps serving the ones it does carry.
+ *    lone key must still sign the request).
  *
- * The wire seam alone ranks by wire, because only it can act on a pin; the fetch
- * seam only consults the cooldown memory, since it can neither switch a protocol
- * nor pick the URL.
+ * The wire seam alone ranks by wire, because only it can act on a pin.
  *
  * @module dsh-model-think-level/key-route-core
  */
@@ -223,22 +216,16 @@ export function modelWireHint(modelId: string | undefined): RouteProtocol | unde
  * the Anthropic address — but only when the key actually carries that family's
  * address; any
  * other model (or a family the route itself serves) keeps the route's default
- * wire, which is the one dispatch that always works. A wire that just failed
- * this model before any content (`avoid`) is skipped as the automatic choice —
- * the route's wire is the fallback that answers when the family's gateway does
- * not — while an explicit pin is never second-guessed this way.
+ * wire, which is the one dispatch that always works.
  * @param candidate - the key (only its `endpoints` map is read).
  * @param api - the protocol the route speaks.
  * @param model - the model id the request names, or undefined when unknown.
- * @param avoid - a wire not to pick automatically for this model, when one
- *   recently failed.
  * @returns the protocol this attempt speaks.
  */
 export function autoWireOf(
   candidate: Pick<KeyCandidate, 'endpoints'>,
   api: RouteProtocol,
   model: string | undefined,
-  avoid?: RouteProtocol | undefined,
 ): RouteProtocol {
   if (model === undefined) return api
   const family = modelWireFamily(model)
@@ -246,10 +233,8 @@ export function autoWireOf(
   // family has two wires and no id can single one out, so both stay on `api`.
   if (family === undefined || family === endpointFamilyOf(api)) return api
   if (candidate.endpoints?.[family] === undefined) return api
-  const hinted: RouteProtocol =
-    family === 'anthropic' ? 'anthropic-messages'
+  return family === 'anthropic' ? 'anthropic-messages'
     : 'openai-completions'
-  return hinted === avoid ? api : hinted
 }
 
 /**
@@ -265,18 +250,15 @@ export function autoWireOf(
  * @param candidate - the key.
  * @param api - the protocol the route speaks.
  * @param model - the model id the request names, or undefined when unknown.
- * @param avoid - a wire the automatic resolution should skip, when one
- *   recently failed for this model.
  * @returns the protocol the attempt will speak.
  */
 export function wireOf(
   candidate: KeyCandidate,
   api: RouteProtocol,
   model?: string | undefined,
-  avoid?: RouteProtocol | undefined,
 ): RouteProtocol {
   const pinned = candidate.protocol
-  if (pinned === undefined) return autoWireOf(candidate, api, model, avoid)
+  if (pinned === undefined) return autoWireOf(candidate, api, model)
   const crossesFamilies = endpointFamilyOf(pinned) !== endpointFamilyOf(api)
   return crossesFamilies && candidate.endpoint === undefined ? api : pinned
 }
@@ -301,17 +283,14 @@ export type WireFit = 0 | 1 | 2
  * @param candidate - the key.
  * @param api - the protocol the route speaks.
  * @param modelId - the model id, or undefined when the body was unreadable.
- * @param avoid - a wire the automatic resolution should skip, when one
- *   recently failed for this model.
  * @returns 0 (native), 1 (translated within the family) or 2 (another family).
  */
 export function protocolFit(
   candidate: KeyCandidate,
   api: RouteProtocol,
   modelId: string | undefined,
-  avoid?: RouteProtocol | undefined,
 ): WireFit {
-  const wire = wireOf(candidate, api, modelId, avoid)
+  const wire = wireOf(candidate, api, modelId)
   const keyFamily = wireFamilyOf(wire)
   const targetFamily = modelWireFamily(modelId) ?? wireFamilyOf(api)
   if (keyFamily !== targetFamily) return 2
@@ -339,31 +318,20 @@ function partition<T>(items: readonly T[], keep: (item: T) => boolean): T[] {
  * @param candidates - the route's keys in preference order.
  * @param api - the protocol the route speaks.
  * @param modelId - the model id the request names, or undefined.
- * @param avoid - a wire the automatic resolution should skip, when one
- *   recently failed for this model.
  * @returns a new array, stable within each rank.
  */
 export function sortByFit(
   candidates: readonly KeyCandidate[],
   api: RouteProtocol,
   modelId: string | undefined,
-  avoid?: RouteProtocol | undefined,
 ): KeyCandidate[] {
   return candidates
-    .map(candidate => ({ candidate, fit: protocolFit(candidate, api, modelId, avoid) }))
+    .map(candidate => ({ candidate, fit: protocolFit(candidate, api, modelId) }))
     .sort((a, b) => a.fit - b.fit)
     .map(entry => entry.candidate)
 }
 
-/** Move keys the caller reports as resting behind every key that is ready. */
-export function restLast<T extends KeyCandidate>(
-  candidates: readonly T[],
-  isResting: (candidate: KeyCandidate) => boolean,
-): T[] {
-  return partition(candidates, candidate => !isResting(candidate))
-}
-
-/** One key as the wire seam will attempt it, with the reasons recorded. */
+/** One key as the wire seam ranks it, with the reasons recorded. */
 export interface PlannedKey {
   readonly candidate: KeyCandidate
   /** The protocol this attempt will speak ({@link wireOf}). */
@@ -372,25 +340,19 @@ export interface PlannedKey {
   readonly fit: WireFit
   /** Whether a protocol pin can be honoured ({@link isHonoured}). */
   readonly honoured: boolean
-  /** Whether this key is cooling down after a failure. */
-  readonly resting: boolean
 }
 
-/** What the wire seam should attempt, in order, and why. */
+/** What the wire seam ranked for a request, in order, and why. */
 export interface KeyPlan {
-  /** The keys to try, most-preferred first (pool, then aside, then resting). */
+  /** The ranked keys, most-preferred first (pool, then aside). */
   readonly ordered: readonly KeyCandidate[]
   /** The same order, annotated for diagnostics. */
   readonly entries: readonly PlannedKey[]
-  /**
-   * The keys that speak the starting wire. A failure inside the pool is most
-   * likely environmental, so the pool is drained before any other wire is tried —
-   * a mixed-protocol route then costs at most one translated attempt.
-   */
+  /** The keys that speak the chosen starting wire. */
   readonly pool: readonly KeyCandidate[]
   /** Keys that would change the wire (or that a missing endpoint demotes). */
   readonly aside: readonly KeyCandidate[]
-  /** The protocol the first attempt speaks, when there is any key at all. */
+  /** The protocol the chosen key speaks, when there is any key at all. */
   readonly wire: RouteProtocol | undefined
 }
 
@@ -400,59 +362,32 @@ export interface PlanOptions {
   readonly api: RouteProtocol
   /** The model id the request names, when it could be read. */
   readonly model?: string
-  /** The wire that served this model last time, learned from a committed stream. */
-  readonly preferredWire?: RouteProtocol
-  /**
-   * The wire that failed this model last time before any content, learned from
-   * a pre-content failure. An automatic key does not pick it again for this
-   * model ({@link autoWireOf}); explicit pins are never second-guessed.
-   */
-  readonly avoidWire?: RouteProtocol
-  /** Whether a key is cooling down after a failure. */
-  readonly isResting?: (candidate: KeyCandidate) => boolean
 }
 
 /**
- * Decide what the wire seam attempts, in which order, and on which wire.
- *
- * The order is the composition of four signals, strongest last, so a learned
- * fact always beats a heuristic and a hard constraint always beats both:
- *
- *  1. wire fit — least translation first ({@link protocolFit}; the automatic
- *     resolution inside it also skips {@link PlanOptions.avoidWire});
- *  2. the wire that served this model last time ({@link PlanOptions.preferredWire});
- *  3. honour — keys whose pin can be dispatched before keys that cannot;
- *  4. pooling — the starting wire's keys first, other wires appended after them;
- *  5. cooldown — resting keys last, never dropped.
- *
- * Pooling splits the list without dropping anything: the aside keys are still
- * tried when the pool fails, which is what keeps a single misconfigured key from
- * stranding a model that a different wire could serve.
+ * Decide which key and wire the wire seam dispatches for one request:
+ *  1. wire fit — least translation first ({@link protocolFit});
+ *  2. honour — keys whose pin can be dispatched before keys that cannot;
+ *  3. pooling — the starting wire's keys first, other wires appended after them.
  * @param candidates - the keys the resolver returned, in preference order.
- * @param options - the route's wire, the model, and the runtime's memories.
- * @returns the plan the caller iterates.
+ * @param options - the route's wire and the model.
+ * @returns the ranked plan; `ordered[0]` is the key that signs the request.
  */
 export function planKeys(candidates: readonly KeyCandidate[], options: PlanOptions): KeyPlan {
   const api = options.api
   const model = options.model
-  const avoid = options.avoidWire
   const entries = candidates.map((candidate): PlannedKey => ({
     candidate,
-    wire: wireOf(candidate, api, model, avoid),
-    fit: protocolFit(candidate, api, model, avoid),
+    wire: wireOf(candidate, api, model),
+    fit: protocolFit(candidate, api, model),
     honoured: isHonoured(candidate, api),
-    resting: options.isResting?.(candidate) === true,
   }))
-  const preferredWire = options.preferredWire
   const byFit = [...entries].sort((a, b) => a.fit - b.fit)
-  const byPreferred = partition(byFit, entry => preferredWire === undefined || entry.wire === preferredWire)
-  const byHonour = partition(byPreferred, entry => entry.honoured)
-  // The starting wire is the best-ranked key that can actually be dispatched;
-  // every key sharing it is drained before any other wire is attempted.
+  const byHonour = partition(byFit, entry => entry.honoured)
   const poolWire = byHonour.find(entry => entry.honoured)?.wire
   const pool = byHonour.filter(entry => entry.honoured && entry.wire === poolWire)
   const aside = byHonour.filter(entry => !(entry.honoured && entry.wire === poolWire))
-  const ordered = partition([...pool, ...aside], entry => !entry.resting)
+  const ordered = [...pool, ...aside]
   return {
     ordered: ordered.map(entry => entry.candidate),
     entries: ordered,
@@ -462,290 +397,12 @@ export function planKeys(candidates: readonly KeyCandidate[], options: PlanOptio
   }
 }
 
-/**
- * Whether an HTTP status is worth retrying on the next key. Authentication and
- * authorization failures (the wrong key for this endpoint), rate limits, timeouts
- * and server faults are all "this key did not work, try the next"; a bare
- * 400/404/422 is a request-shape problem that every key would answer identically,
- * so it is returned to the caller unchanged rather than multiplied across keys.
- *
- * The one exception is a 400/404/422 whose BODY names the model as unsupported:
- * that is not a request-shape problem at all but a fact about this key's upstream
- * group (a multi-account relay answers exactly this way for a model another
- * account carries), so it fails over like any other key-level refusal.
- * @param status - the response status code.
- * @param bodyText - the (bounded) response body, when the caller has read it.
- */
-export function shouldFailover(status: number, bodyText = ''): boolean {
-  if (classifyFailure(status, bodyText) === 'unserved') return true
-  return status === 401 || status === 403 || status === 408 || status === 429 || status >= 500
-}
-
-/**
- * Why a key failed, as far as the next request is concerned. The distinction is
- * only between "this key is the problem" and "every key would repeat it", which
- * is why a bare 400 has no kind at all — and between "this key" and "this key
- * for THIS model", which is why `unserved` exists.
- */
-export type FailureKind = 'auth' | 'rate' | 'quota' | 'server' | 'timeout' | 'refused' | 'unserved'
-
-/**
- * Bodies that say "the account is out of budget" rather than "you are going too
- * fast". A 429 in this shape must not be retried next minute the way a rate
- * limit is: the key is done for the window, whatever the status implies.
- */
-const QUOTA_FAILURE = /quota|insufficient|exhausted|balance|billing|credit|payment required|额度|余额|欠费|用尽|配额|充值/i
-
-/**
- * Bodies that say "this account does not carry this model" rather than "your
- * request is malformed".
- *
- * A relay that fans one route out over several upstream accounts answers a model
- * only SOME accounts carry with a 404 whose text names the model ("Model
- * \"x\" is not supported by any configured account in this group") or a 400 with
- * `model_not_found`. Every key repeating that error is the bug this pattern
- * fixes: the model exists, the key's group just does not carry it, so the next
- * key must be tried. Deliberately anchored on model words — a bare 404 ("404 page
- * not found") is still a request-shape failure.
- */
-const UNSERVED_FAILURE = new RegExp([
-  'model_not_found',
-  'model[_\\s-](?:not[_\\s-](?:found|supported|available|exist(?:s)?)|does\\s+not\\s+exist|is\\s+not\\s+(?:found|supported))',
-  // The same sentence with the model id between the noun and the verdict:
-  // `Model "gpt-6.1-sol" is not supported`, `model kimi-k2 not found`.
-  'model[\\s\\S]{0,80}?(?:not\\s+(?:supported|found|available|allowed)|does\\s+not\\s+exist)',
-  '(?:invalid|unknown|unsupported|unrecognized|unrecognised|no\\s+such|invalid_request)[_\\s-]*model',
-  'not\\s+supported\\s+by\\s+(?:any|this)',
-  'no\\s+(?:available\\s+)?(?:channel|account)s?\\s+(?:for|to\\s+serve)',
-  '模型[^,，"」]{0,24}?(?:不存在|不存在或不支持|不支持|未找到|无权限|不可用|无效)',
-  '不支持[^,，"」]{0,12}?模型',
-  '无可用(?:渠道|账号|账户)|分组(?:中|内)?[^,，"」]{0,12}?(?:不支持|无此|没有)',
-].join('|'), 'i')
-
-/** Bodies that announce an authentication problem rather than a model one. */
-const AUTH_FAILURE = /invalid[_\s-]*(?:api[_\s-]*)?(?:key|token|secret)|unauthorized|authentication|api[_\s-]*key[_\s-]*(?:is[_\s-]*)?(?:invalid|expired|revoked)|密钥|认证失败/i
-
-/**
- * What a failed attempt says about the key, or undefined when it says nothing —
- * a request-shape failure (400/404/422) that every key would answer identically.
- * @param status - the response status, or undefined when the stream failed without one.
- * @param bodyText - the response body (bounded by the caller) or the stream's error text.
- * @returns the failure kind, or undefined for a failure the key did not cause.
- */
-export function classifyFailure(status: number | undefined, bodyText = ''): FailureKind | undefined {
-  if (status === undefined) {
-    if (QUOTA_FAILURE.test(bodyText)) return 'quota'
-    // A stream that died with the provider's own "no such model" text is the
-    // same pair-level refusal a 404 would have carried.
-    return UNSERVED_FAILURE.test(bodyText) ? 'unserved' : 'refused'
-  }
-  if (status === 400 || status === 404 || status === 422) {
-    return UNSERVED_FAILURE.test(bodyText) ? 'unserved' : undefined
-  }
-  if (status === 401 || status === 403) {
-    // A relay can refuse a model it does not carry with a 403 as well; the
-    // authentication wording, when present, still wins.
-    if (UNSERVED_FAILURE.test(bodyText) && !AUTH_FAILURE.test(bodyText)) return 'unserved'
-    return 'auth'
-  }
-  if (status === 402) return 'quota'
-  if (status === 408) return 'timeout'
-  if (status === 429) return QUOTA_FAILURE.test(bodyText) ? 'quota' : 'rate'
-  if (status >= 500) return 'server'
-  return undefined
-}
-
-/** The first cooling period per kind: a wrong key is retired, a timeout is not. */
-const COOLDOWN_MS: Record<FailureKind, number> = {
-  auth: 5 * 60_000,
-  rate: 60_000,
-  quota: 30 * 60_000,
-  server: 30_000,
-  timeout: 30_000,
-  refused: 60_000,
-  // A group membership changes when the provider re-plans its accounts, not when
-  // a request goes wrong: bench the pair for long enough to stop asking every
-  // turn, short enough to pick the model back up after a server-side reshuffle.
-  unserved: 10 * 60_000,
-}
-
-/** Longest a key is ever benched, whatever keeps failing. */
-export const REST_COOLDOWN_CAP_MS = 30 * 60_000
-
-/**
- * How long a key should rest after its `failures`-th consecutive failure.
- *
- * The provider's own `Retry-After` is the floor when it is longer than the
- * kind's baseline (a server that says "come back in an hour" means it), and
- * repeated failures double the wait up to the cap so a dead key is not retried
- * on every request forever.
- * @param kind - why it failed.
- * @param failures - how many consecutive failures, 1 for the first.
- * @param retryAfterMs - the provider's `Retry-After`, already parsed.
- * @returns the resting period in milliseconds.
- */
-export function cooldownFor(kind: FailureKind, failures = 1, retryAfterMs?: number): number {
-  const asked = retryAfterMs !== undefined && retryAfterMs > 0 ? retryAfterMs : 0
-  const base = Math.min(REST_COOLDOWN_CAP_MS, Math.max(COOLDOWN_MS[kind], asked))
-  const escalated = base * 2 ** Math.max(0, failures - 1)
-  return Math.round(Math.min(REST_COOLDOWN_CAP_MS, escalated))
-}
-
-/**
- * Parse a `Retry-After` header (delay-seconds or an HTTP date) into milliseconds.
- * @param value - the header value, when the response carried one.
- * @param now - the current time, for the date form.
- * @returns milliseconds to wait, or undefined when the value says nothing usable.
- */
-export function parseRetryAfter(value: string | null | undefined, now: number): number | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  if (trimmed.length === 0) return undefined
-  if (/^\d+(?:\.\d+)?$/.test(trimmed)) return Math.round(Number(trimmed) * 1000)
-  const at = Date.parse(trimmed)
-  if (Number.isNaN(at)) return undefined
-  return Math.max(0, at - now)
-}
-
-/** One key's cooling state: who benched it, until when, and how often it failed. */
-export interface RestState {
-  readonly kind: FailureKind
-  /** Epoch milliseconds after which the key is a normal candidate again. */
-  readonly until: number
-  /** Consecutive failures that produced this period. */
-  readonly failures: number
-}
-
-/** How a failure was observed, so the period can honour the provider's word. */
-export interface RestNote {
-  /** The observation time; defaults to now. Injected so tests are deterministic. */
-  readonly now?: number
-  /** The provider's `Retry-After`, already parsed. */
-  readonly retryAfterMs?: number
-}
-
-/** Bounded memory of which keys are benched and for how long. */
-export interface RestStore {
-  /** How many keys it remembers (expired entries included until pruned). */
-  readonly size: number
-  /** The live state of a key, or undefined when it is a normal candidate again. */
-  stateOf(key: string, now: number): RestState | undefined
-  /** Whether the key should be deferred right now. */
-  isResting(key: string, now: number): boolean
-  /** Record one failure of a key and return the state it is now in. */
-  note(key: string, kind: FailureKind, options?: RestNote): RestState
-  /** The key answered: forget its failures. */
-  clear(key: string): void
-  /** Forget every key. */
-  reset(): void
-}
-
-/** Enough for a host that churns through routes without growing without bound. */
-export const REST_STORE_LIMIT = 256
-
-/**
- * Create a cooldown store.
- *
- * Holding the clock outside makes the store a pure function of its call history,
- * which is what lets both seams share one memory while the tests drive it.
- * @param limit - how many keys it may remember before pruning expired entries.
- * @returns a store with no keys resting.
- */
-export function createRestStore(limit = REST_STORE_LIMIT): RestStore {
-  const resting = new Map<string, RestState>()
-  const live = (key: string, now: number): RestState | undefined => {
-    const state = resting.get(key)
-    if (state === undefined) return undefined
-    if (state.until > now) return state
-    resting.delete(key)
-    return undefined
-  }
-  return {
-    get size(): number { return resting.size },
-    stateOf: live,
-    isResting(key, now) { return live(key, now) !== undefined },
-    note(key, kind, options) {
-      const now = options?.now ?? Date.now()
-      const previous = live(key, now)
-      const failures = previous === undefined ? 1 : previous.failures + 1
-      const until = now + cooldownFor(kind, failures, options?.retryAfterMs)
-      if (resting.size >= limit) {
-        for (const [staleKey, state] of resting) {
-          if (state.until <= now) resting.delete(staleKey)
-        }
-        // Still full of live entries: a bounded memory matters more than history.
-        if (resting.size >= limit) resting.clear()
-      }
-      const state: RestState = { kind, until, failures }
-      resting.set(key, state)
-      return state
-    },
-    clear(key) { resting.delete(key) },
-    reset() { resting.clear() },
-  }
-}
-
-/**
- * The key a cooldown belongs to: the route and the credential reference, plus
- * the model when the failure was about ONE model rather than the credential.
- *
- * A 401 or a 429 describes the credential and its account, so charging the same
- * key a known failure on every model of the route is exactly what a cooldown
- * exists to prevent. An `unserved` refusal is narrower: the account's group
- * carries some models and not others, so benching the whole key would throw away
- * the models it does carry. Those pass a `model` and get a pair-scoped entry.
- * @param route - the provider route key.
- * @param ref - the credential reference.
- * @param model - the model the refusal named, when the cooldown is pair-scoped.
- */
-export function restKeyOf(route: string, ref: string, model?: string | undefined): string {
-  const pair = `${route}\u0000${ref}`
-  return model === undefined || model.length === 0 ? pair : `${pair}\u0000${model}`
-}
-
-/**
- * Whether a key should be deferred for this request: it may be benched as a
- * whole, or benched for this model alone.
- * @param store - the cooldown memory.
- * @param route - the provider route key.
- * @param ref - the credential reference.
- * @param model - the model this request names.
- * @param now - the clock.
- */
-export function isRestingFor(
-  store: RestStore,
-  route: string,
-  ref: string,
-  model: string | undefined,
-  now: number,
-): boolean {
-  if (store.isResting(restKeyOf(route, ref), now)) return true
-  return model !== undefined && store.isResting(restKeyOf(route, ref, model), now)
-}
-
-/**
- * Retire every cooldown a successful attempt disproves: the key works, and for
- * this model it works too.
- * @param store - the cooldown memory.
- * @param route - the provider route key.
- * @param ref - the credential reference.
- * @param model - the model that just answered.
- */
-export function clearRest(store: RestStore, route: string, ref: string, model?: string | undefined): void {
-  store.clear(restKeyOf(route, ref))
-  if (model !== undefined) store.clear(restKeyOf(route, ref, model))
-}
-
-/** The cooldown memory both seams share for this process. */
-export const keyRest: RestStore = createRestStore()
-
 /** One key as it took part in a plan, without its secret. */
 export interface PlannedKeyTrace {
   readonly ref: string
   readonly wire: RouteProtocol
   readonly fit: WireFit
   readonly honoured: boolean
-  readonly resting: boolean
 }
 
 /** The last plan the wire seam built for a request, for `?diag=1`. */
@@ -783,7 +440,6 @@ export function recordRoutePlan(
       wire: entry.wire,
       fit: entry.fit,
       honoured: entry.honoured,
-      resting: entry.resting,
     })),
   })
   if (planTraces.length > PLAN_TRACE_LIMIT) planTraces.splice(0, planTraces.length - PLAN_TRACE_LIMIT)

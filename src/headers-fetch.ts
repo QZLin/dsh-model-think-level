@@ -2,8 +2,7 @@
  * The fetch-layer installer for provider request-header overrides AND multi-key
  * request signing. The decision of WHAT to send lives in `headers-core.ts` (which
  * headers a route declares) and `key-route-core.ts` (which key a route should
- * sign with, and whether a failed attempt deserves the next key); this module
- * owns the global seam and performs the retries.
+ * sign with); this module owns the global seam and signs each request once.
  *
  * Shape of the seam: one process-wide wrapper owns `globalThis.fetch`, and
  * every activation is an ENTRY inside it. That is what makes the plugin safe
@@ -26,14 +25,6 @@
  * public surface that sees the merged headers. Both were probed against the
  * real runtime — see `.tmp-rel/headers-probe/`.
  *
- * Why fetch is ALSO where multi-key failover lives: the provider pushes its
- * `start` event only after a successful HTTP response and turns a bad key
- * (401/403) or rate limit (429) into a thrown error, so by the time pi-ai sees
- * a failure the request has already been spent. This wrapper holds the raw
- * `Response` — status included — before the SDK interprets it, so it can cancel
- * a rejected attempt and re-issue it with the next key while the request body
- * is still available.
- *
  * @module dsh-model-think-level/headers-fetch
  */
 
@@ -47,19 +38,9 @@ import {
   type HeaderOverride,
 } from './headers-core.js'
 import { applyCamouflageHeaders, patchCamouflageBody } from './camouflage.js'
-import { isHistoryStateMismatch, reencodeHistoryRefusal } from './history-compat.js'
 import {
   applyKeyToHeaders,
-  classifyFailure,
-  clearRest,
-  isRestingFor,
-  keyRest,
-  parseRetryAfter,
-  restKeyOf,
-  restLast,
-  shouldFailover,
   WIRE_DISPATCH_HEADER,
-  type FailureKind,
   type KeyCandidate,
 } from './key-route-core.js'
 
@@ -240,36 +221,6 @@ function listingCouldExceedPlainRequest(keys: readonly KeyCandidate[]): boolean 
 }
 
 /**
- * Read at most `limit` characters of a response body WITHOUT pulling the rest.
- *
- * `response.clone().text()` would read the whole reply into one branch and tee
- * the entire remainder into memory for the other; a provider that answers a
- * failure with a page-sized body must not cost that. Reading the clone's
- * reader up to the limit and cancelling bounds the buffered bytes to what was
- * asked for.
- */
-async function readBoundedText(response: Response, limit: number): Promise<string> {
-  const body = response.clone().body
-  if (body === null) return ''
-  const reader = body.getReader()
-  const decoder = new TextDecoder()
-  let text = ''
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      text += decoder.decode(value, { stream: true })
-      if (text.length >= limit) break
-    }
-  } finally {
-    await reader.cancel().catch(() => {
-      // The answer is already decided; releasing the stream is cleanup only.
-    })
-  }
-  return text.slice(0, limit)
-}
-
-/**
  * The caller's request headers as a mutable copy, seeded the way Fetch itself
  * resolves them: an explicit `init.headers` replaces a `Request`'s own headers,
  * and the `Request`'s are inherited only when the init names none. Seeding from
@@ -312,9 +263,8 @@ function textByteLength(text: string): number {
 }
 
 /**
- * The wrapper: inject the matched route's request headers, sign with the right
- * key, fail over to the next key on a retryable status, and delegate everything
- * else untouched.
+ * The wrapper: inject the matched route's request headers, sign once with the
+ * chosen key, and delegate everything else untouched.
  */
 function makeWrapper(base: typeof globalThis.fetch, entries: Map<symbol, Entry>): typeof globalThis.fetch {
   return async function fetchWithProviderHeaders(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -439,67 +389,24 @@ function makeWrapper(base: typeof globalThis.fetch, entries: Map<symbol, Entry>)
       return base(input, { ...init, headers })
     }
 
-    /** Whether the caller walked away; a cancelled request is not a key failure. */
-    const callerAborted = (): boolean =>
-      init?.signal?.aborted === true ||
-      (typeof Request !== 'undefined' && input instanceof Request && input.signal.aborted)
-
-    /**
-     * Send one attempt, and — when this route asked for it — re-encode a
-     * foreign-history refusal so the request seam can recognise it.
-     *
-     * The fetch layer cannot repair the history: what it holds is bytes, and
-     * the history the provider replays lives in the pi-ai message context. What
-     * it CAN do is guarantee that a `400` refusal reaches the stream error with
-     * its sentence intact (a relay may answer with an SSE body, or a shape the
-     * provider SDK folds into an opaque message). The request seam then sees
-     * the same sentence for a `400` that it sees for a `200` stream's
-     * `response.failed`, and drives the one recovery path for both.
-     *
-     * Non-refusals pass through byte-for-byte: an unrelated error keeps its
-     * body, its status and the ordinary error path.
-     */
-    const sendAttempt = async (keyValue: string | undefined): Promise<Response> => {
-      const response = await attempt(keyValue)
-      if (override.historyCompat !== true) return response
-      return (await reencodeHistoryRefusal(response)) ?? response
-    }
-
     // A request the wire seam (headers-pi-ai) already dispatched: it chose the
-    // key, the wire and the endpoint, and it owns the failover for them (see
+    // key, the wire and the endpoint (see
     // WIRE_DISPATCH_HEADER). Strip the marker, send exactly once with the
-    // signature already on the headers, and charge nothing — the wire seam
-    // benches its own keys from the stream events it sees. The marker is
+    // signature already on the headers. The marker is
     // stripped from a COPY either way: a route that declares no headers of its
     // own (the common shape) has `hasPatch === false`, and returning the
     // original input/init here would ship the internal marker upstream.
     if (patched.get(WIRE_DISPATCH_HEADER) === '1') {
       patched.delete(WIRE_DISPATCH_HEADER)
-      // Still through `sendAttempt`: a wire-dispatched request is exactly the
-      // shape a foreign history failure arrives on, and it shares the one
-      // recovery path with everything else. The marker only suppresses the key
-      // failover, never the history recovery.
-      return sendAttempt(undefined)
+      return attempt(undefined)
     }
 
     // The ordered keys that may sign this request. Empty when this activation
     // does not route keys, in which case the request is sent exactly once with
     // only the header patch (preserving the original object identity when there
     // is no patch at all).
-    //
-    // This seam can neither switch a protocol nor choose another URL, so it does
-    // NOT rank by wire: that ranking belongs to the request seam, which can act
-    // on it, and a second opinion here could only contradict the wire actually
-    // chosen there. What it does share is the cooldown memory — a key that was
-    // just charged a rejection is deferred here too, because the failure happened
-    // on a request that passed through both seams.
     const resolved = keyed ? await entry.keys!({ route: override.route, model }) : []
-    const keyCandidates: readonly KeyCandidate[] = restLast(
-      resolved ?? [],
-      // A key may be benched as a whole (auth, quota, a server fault) or for this
-      // model alone (a group whose plan does not carry it); either defers it.
-      candidate => isRestingFor(keyRest, override.route, candidate.ref, model, Date.now()),
-    )
+    const keyCandidates: readonly KeyCandidate[] = resolved ?? []
 
     const method = init?.method ?? (typeof Request !== 'undefined' && input instanceof Request ? input.method : undefined)
     const listingRequest = isModelListingRequest(url, method)
@@ -545,191 +452,12 @@ function makeWrapper(base: typeof globalThis.fetch, entries: Map<symbol, Entry>)
       }
     }
 
-    // A route that asked for history recovery has to pass through
-    // `sendAttempt` even when it declares no headers and routes no keys: the
-    // recovery is a property of the route, not of the header patch, and this
-    // fast path exists only to avoid rebuilding a request nothing changes.
-    if (!hasPatch && keyCandidates.length === 0 && override.historyCompat !== true) {
+    if (!hasPatch && keyCandidates.length === 0) {
       return base(input, passthroughInit(input, init))
     }
 
-    /**
-     * Read a failed attempt's body, bounded: enough to tell "out of quota" and
-     * "this account does not carry the model" from "too fast". Best effort — a
-     * body that cannot be read still leaves the status, which is the part that
-     * matters.
-     */
-    const failureBody = async (response: Response): Promise<string> => {
-      try {
-        return await readBoundedText(response, 4096)
-      } catch {
-        return ''
-      }
-    }
-
-    /**
-     * Charge one rejected attempt to the key that placed it: the status, the
-     * provider's `Retry-After` and the body decide how long it rests — and WHAT
-     * rests. An `unserved` refusal names the model, so it benches the (key,
-     * model) pair and leaves the key free for the models its group does carry; a
-     * refusal whose model could not be read benches nothing, because the KEY is
-     * not what is known to have failed.
-     */
-    const chargeFailure = (candidate: KeyCandidate, response: Response, kind: FailureKind | undefined): void => {
-      if (kind === undefined) return
-      if (kind === 'unserved' && model === undefined) return
-      const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'), Date.now())
-      const restKey = kind === 'unserved'
-        ? restKeyOf(override.route, candidate.ref, model)
-        : restKeyOf(override.route, candidate.ref)
-      keyRest.note(restKey, kind, retryAfterMs === undefined ? undefined : { retryAfterMs })
-    }
-
-    if (keyCandidates.length <= 1) {
-      const solo = keyCandidates[0]
-      const response = await sendAttempt(solo?.value)
-      if (solo !== undefined) {
-        if (response.status < 400) {
-          clearRest(keyRest, override.route, solo.ref, model)
-          return response
-        }
-        const bodyText = await failureBody(response)
-        if (shouldFailover(response.status, bodyText)) {
-          chargeFailure(solo, response, classifyFailure(response.status, bodyText))
-        } else {
-          clearRest(keyRest, override.route, solo.ref, model)
-        }
-      }
-      return response
-    }
-    // Try keys in preference order; a retryable status on a non-final attempt
-    // releases the rejected body and moves to the next key. A 400/404/422 is a
-    // request-shape failure every key would repeat, so it is returned as-is —
-    // UNLESS its body names the model, which makes it a fact about this key's
-    // upstream group instead (see `shouldFailover`): a relay answering "this
-    // model is not supported by any configured account in this group" for one
-    // account must be asked of the next.
-    let lastFailure: unknown
-    let unserved = 0
-    for (let index = 0; index < keyCandidates.length; index += 1) {
-      const candidate = keyCandidates[index]
-      let response: Response
-      try {
-        response = await sendAttempt(candidate.value)
-      } catch (error) {
-        // A transport failure (connection refused, DNS, a dropped connection) is
-        // this attempt's failure too: the next key may still reach the provider.
-        if (callerAborted()) throw error
-        lastFailure = error
-        keyRest.note(restKeyOf(override.route, candidate.ref), 'refused')
-        continue
-      }
-      if (response.status < 400) {
-        clearRest(keyRest, override.route, candidate.ref, model)
-        return response
-      }
-      const bodyText = await failureBody(response)
-      if (!shouldFailover(response.status, bodyText)) {
-        clearRest(keyRest, override.route, candidate.ref, model)
-        return response
-      }
-      // A history refusal is not a fact about this key: every key reaches the
-      // same relay pool, so rotating would only repeat the same refusal. The
-      // stream seam repairs it (and must keep the degraded replay on this key).
-      if (response.status >= 500 && isHistoryStateMismatch(bodyText)) return response
-      const kind = classifyFailure(response.status, bodyText)
-      if (kind === 'unserved') unserved += 1
-      chargeFailure(candidate, response, kind)
-      if (index === keyCandidates.length - 1) {
-        // Every key refused the same model: the provider's own error is the
-        // truth but not the whole story, so the answer names what the plugin
-        // found (see `withUnservedNote`).
-        return unserved === keyCandidates.length && model !== undefined
-          ? await withUnservedNote(response, bodyText, model, unserved)
-          : response
-      }
-      await response.body?.cancel().catch(() => {
-        // Releasing a rejected attempt's body is best-effort cleanup; the retry
-        // decides the outcome either way.
-      })
-    }
-    throw lastFailure ?? new Error('no key could place the request')
+    return attempt(keyCandidates[0]?.value)
   }
-}
-
-/** A plain JSON object, for reading an error envelope without a shape assumption. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/**
- * The sentence appended to a route-wide model refusal: the provider's own error
- * says which group refused it, this says what that means and what to do.
- * @param model - the model every key refused.
- * @param tried - how many keys were tried.
- */
-function unservedNote(model: string, tried: number): string {
-  return ` [dsh-model-think-level: all ${tried} keys of this provider refused model "${model}" — `
-    + 'none of their upstream groups carries it. Add a key whose group does, or assign the model '
-    + 'to a key\'s scope in the provider\'s Keys panel.]'
-}
-
-/**
- * Append the unserved note to the first message field of a JSON error body.
- * @returns the rewritten payload, or undefined when the body has no field to
- * append to (a shape this module does not know stays untouched).
- */
-function noteInto(payload: unknown, note: string): Record<string, unknown> | undefined {
-  if (!isPlainObject(payload)) return undefined
-  const message = payload['message']
-  if (typeof message === 'string' && message.length > 0) return { ...payload, message: `${message}${note}` }
-  const error = payload['error']
-  if (isPlainObject(error) && typeof error['message'] === 'string' && error['message'].length > 0) {
-    return { ...payload, error: { ...error, message: `${error['message']}${note}` } }
-  }
-  if (typeof error === 'string' && error.length > 0) return { ...payload, error: `${error}${note}` }
-  return undefined
-}
-
-/**
- * The final answer when every key of a route refused the same model: the
- * provider's error, plus one sentence naming the real cause.
- *
- * A relay that fans one route out over several upstream accounts answers "this
- * model is not supported by any configured account in this group" per ACCOUNT,
- * so the user reads a 404 that looks like a typo in the model id while the model
- * is simply on a group another key holds. Only a JSON error body with a message
- * field is rewritten; any other shape is returned exactly as the provider sent it.
- * @param response - the last attempt's response.
- * @param bodyText - its body, already read (bounded) by the caller.
- * @param model - the model every key refused.
- * @param tried - how many keys were tried.
- */
-async function withUnservedNote(
-  response: Response,
-  bodyText: string,
-  model: string,
-  tried: number,
-): Promise<Response> {
-  const text = bodyText.length > 0 ? bodyText : await response.text().catch(() => '')
-  let payload: unknown
-  try {
-    payload = JSON.parse(text)
-  } catch {
-    return response
-  }
-  const patched = noteInto(payload, unservedNote(model, tried))
-  if (patched === undefined) return response
-  const headers = new Headers(response.headers)
-  // The body is re-encoded: its old length and encoding no longer describe it.
-  headers.delete('content-length')
-  headers.delete('content-encoding')
-  headers.set('content-type', 'application/json')
-  return new Response(JSON.stringify(patched), {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  })
 }
 
 /** Handle one activation keeps; `dispose` is idempotent. */
@@ -751,8 +479,8 @@ export interface OverlaySource {
   /**
    * undefined means this route has no key configuration; [] is a managed
    * empty pool and must never reuse the original signature.
-   * Optional live key resolver. When present, requests to a matched route are
-   * signed with the returned keys in order and failed over across them. Read as
+   * Optional live key resolver. When present, each request to a matched route
+   * is signed once with the first returned key. Read as
    * a live property so an activation can begin routing keys after install.
    */
   keys?: (context: KeyRouteContext) => Promise<readonly KeyCandidate[] | undefined>

@@ -58,29 +58,6 @@ afterEach(() => {
 })
 
 describe('the row status payload', () => {
-  it('carries a key cooldown through to the row, and drops a malformed one', async () => {
-    stubFetch({
-      body: {
-        ok: true,
-        route: 'ofox',
-        entries: [
-          { ref: 'K1', enabled: true, configured: true, masked: 'sk-1', rest: { remainingMs: 42000, failures: 2 } },
-          { ref: 'K2', enabled: true, configured: true, masked: 'sk-2', rest: { remainingMs: -5, failures: 1 } },
-          { ref: 'K3', enabled: true, configured: true, masked: 'sk-3', rest: { remainingMs: 'soon' } },
-        ],
-        endpoints: { openai: null, anthropic: null },
-      },
-    })
-    const answer = await httpKeyManagerClient.list('ofox')
-    expect(answer.ok).toBe(true)
-    if (!answer.ok) return
-    expect(answer.entries[0]?.rest).toEqual({ remainingMs: 42000, failures: 2 })
-    // A negative remaining time is not a state the panel can paint.
-    expect(answer.entries[1]?.rest).toBeUndefined()
-    // A non-numeric remaining time is the host telling nothing, not cooling.
-    expect(answer.entries[2]?.rest).toBeUndefined()
-  })
-
   it('carries the probe mark and the route probe flag through to the panel', async () => {
     stubFetch({
       body: {

@@ -3897,3 +3897,80 @@ describe('scroll chain correction', () => {
     expect(lastSet.get(page)).toBe(50)
   })
 })
+
+describe('DSH 0.3 folded model rows (modelSummaryId / modelSummaryName)', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('reads model id and display name from folded 0.3 ModelRow summaries and skips unnamed drafts', async () => {
+    const { rowModelIdOf, rowModelNameOf } = await import('../src/client/injection/models-page-editor.js')
+    const named = document.createElement('div')
+    named.className = 'jrmgQW_modelEntry'
+    named.innerHTML = `
+      <div class="jrmgQW_modelRow">
+        <span class="jrmgQW_modelGrip"></span>
+        <button type="button" class="jrmgQW_modelSummary" aria-label="模型选项 1">
+          <span class="jrmgQW_modelSummaryId">deepseek-r1</span>
+          <span class="jrmgQW_modelSummaryName">DeepSeek R1</span>
+        </button>
+      </div>
+    `
+    expect(rowModelIdOf(named, ['模型 ID', 'Model ID'])).toBe('deepseek-r1')
+    expect(rowModelNameOf(named, ['模型名称', 'Display name'])).toBe('DeepSeek R1')
+
+    const unnamed = document.createElement('div')
+    unnamed.className = 'jrmgQW_modelEntry'
+    unnamed.innerHTML = `
+      <div class="jrmgQW_modelRow">
+        <button type="button" class="jrmgQW_modelSummary" aria-label="模型选项 2">
+          <span class="jrmgQW_modelSummaryId" data-unnamed>未命名模型</span>
+        </button>
+      </div>
+    `
+    expect(rowModelIdOf(unnamed, ['模型 ID', 'Model ID'])).toBe('')
+  })
+
+  it('adapts folded 0.3 model rows during bulk provider adaptation without unfolding inputs', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))
+    const section = document.createElement('div')
+    section.innerHTML = `
+      <ul class="rows">
+        <li class="jrmgQW_rowCard jrmgQW_rowCardOpen" data-bre-row-provider="aliyun">
+          <div class="jrmgQW_rowHead"><span class="jrmgQW_rowName">Aliyun</span></div>
+          <div class="bre-headers-host" data-edit="1" data-bre-provider="aliyun"></div>
+          <div class="jrmgQW_editor">
+            <section class="jrmgQW_fold" aria-label="Models">
+              <div class="jrmgQW_foldHead">
+                <button type="button" class="jrmgQW_foldToggle">Models</button>
+                <span class="jrmgQW_foldActions"><button type="button">Fetch available models</button></span>
+              </div>
+              <div class="jrmgQW_foldBody">
+                <div class="jrmgQW_modelList">
+                  <div class="jrmgQW_modelEntry">
+                    <div class="jrmgQW_modelRow">
+                      <button type="button" aria-label="Capacities 1">
+                        <span class="jrmgQW_modelSummaryId">qwen-plus</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </li>
+      </ul>
+    `
+    document.body.appendChild(section)
+    const deps = makeDeps()
+    const state = createScanState()
+    await settle(() => reconcile(section, deps, state), state)
+
+    const seat = section.querySelector<HTMLButtonElement>('[data-bre-auto-effort="aliyun"]')
+    expect(seat).not.toBeNull()
+    seat!.click()
+    await vi.waitFor(() => {
+      expect(state.pending.get('aliyun')?.has('qwen-plus')).toBe(true)
+    })
+  })
+})

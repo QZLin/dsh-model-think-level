@@ -1,5 +1,5 @@
 {
   "meta": {
-    "description": "Thinking levels, image input and image generation for third-party models in the official Models page, with multiple keys per provider routed by model, automatic failover between them, and per-route custom request headers."
+    "description": "Thinking levels, image input and image generation for third-party models in the official Models page, with multiple keys per provider routed by model, per-route custom request headers, and balance display."
   }
 }

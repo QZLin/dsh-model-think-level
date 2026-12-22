@@ -2,9 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach } from 'vitest'
-
-import { resetWireMemories } from '../src/headers-pi-ai.js'
-import { keyRest, resetRoutePlans } from '../src/key-route-core.js'
+import { resetRoutePlans } from '../src/key-route-core.js'
 
 /**
  * Shared vitest setup, applied to every test file after its environment is
@@ -28,7 +26,7 @@ if (typeof HTMLCanvasElement !== 'undefined') {
  * unset DSH_HOME is pointed at a per-process temp dir first. Suites that need
  * a specific home (host.spec, key-index tests) set or pass their own paths.
  */
-if (typeof process !== 'undefined' && !process.env['DSH_HOME']) {
+if (typeof process !== 'undefined') {
   process.env['DSH_HOME'] = mkdtempSync(join(tmpdir(), 'bre-test-home-'))
 }
 
@@ -41,7 +39,5 @@ if (typeof process !== 'undefined' && !process.env['DSH_HOME']) {
  * to use disjoint key refs.
  */
 beforeEach(() => {
-  keyRest.reset()
-  resetWireMemories()
   resetRoutePlans()
 })
