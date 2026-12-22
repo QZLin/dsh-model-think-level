@@ -92,9 +92,8 @@ describe('EditorTabBar', () => {
         'provider',
         'models',
         'advanced',
-        'fingerprint',
       ])
-      expect(tabs.map((tab) => tab.textContent)).toEqual(['Provider', 'Models', 'Advanced', 'Fingerprint'])
+      expect(tabs.map((tab) => tab.textContent)).toEqual(['Provider', 'Models', 'Advanced'])
       // Nothing is selected until the pass labels the card it belongs to: a bar
       // rendered on a card the takeover skipped must not claim a tab.
       expect(tabs.every((tab) => tab.getAttribute('aria-selected') === null)).toBe(true)

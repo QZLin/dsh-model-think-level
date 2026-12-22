@@ -25,6 +25,7 @@ export const STYLES = `
 :root,
 body {
   --bre-ink: var(--dsw-alias-label-primary, #0f1115);
+  --bre-ink-1: var(--bre-ink);
   --bre-ink-2: var(--dsw-alias-label-secondary, #61666b);
   --bre-ink-3: var(--dsw-alias-label-tertiary, #81858c);
   /* label-dimmed is the host's disabled/skeleton tone — bluish-200 #e1e5ee on
@@ -35,8 +36,9 @@ body {
   --bre-ink-4: var(--dsw-alias-label-tertiary, #81858c);
   --bre-ink-hint: var(--dsw-alias-label-secondary, #61666b);
   --bre-surface: var(--dsw-alias-bg-base, #ffffff);
+  --bre-elevated: var(--dsw-alias-bg-layer-1, #ffffff);
   --bre-sunken: var(--dsw-alias-bg-module-platform, #f5f6f7);
-  --bre-sunken-2: var(--dsw-alias-fill-tertiary, #f1f3f5);
+  --bre-sunken-2: var(--dsw-alias-bg-layer-3, #f1f3f5);
   /* The one step between sunken and track: the shimmer skeletons travel through
      it. It was referenced by the config pane's skeleton long before it existed
      here, so that gradient silently resolved to nothing; declared now, in both
@@ -76,12 +78,24 @@ body {
   --bre-shadow-pop: 0 2px 5px #00000009, 0 12px 32px -8px #0f11151f;
 }
 body[data-ds-dark-theme] {
+  --bre-ink: var(--dsw-alias-label-primary, #f2f3f5);
+  --bre-ink-1: var(--bre-ink);
+  --bre-ink-2: var(--dsw-alias-label-secondary, #c2c6cc);
+  --bre-ink-3: var(--dsw-alias-label-tertiary, #9ea3ab);
   --bre-ink-4: var(--dsw-alias-label-tertiary, #adb2b8);
-  --bre-surface: #292929;
+  --bre-ink-hint: var(--dsw-alias-label-secondary, #b5bac1);
+  --bre-surface: var(--dsw-alias-bg-base, #1f2023);
+  --bre-elevated: var(--dsw-alias-bg-layer-1, #26272b);
   --bre-sunken: #353638;
   --bre-sunken-2: #3d3e40;
   --bre-sunken-1: #4a4b4e;
   --bre-track: #434446;
+  --bre-hover: var(--dsw-alias-interactive-bg-hover, #ffffff12);
+  --bre-active: var(--dsw-alias-interactive-bg-active, #ffffff1f);
+  --bre-line-1: var(--dsw-alias-border-l1, #ffffff0f);
+  --bre-line-2: var(--dsw-alias-border-l2, #ffffff1f);
+  --bre-line-3: var(--dsw-alias-border-l3, #ffffff29);
+  --bre-line-4: var(--dsw-alias-border-l4, #ffffff33);
   --bre-accent-ink: #d3e2ff;
   --bre-accent-weak: #1e335c;
   --bre-accent-line: #7aaaff40;
@@ -95,6 +109,7 @@ body[data-ds-dark-theme] {
   --bre-warn-weak: #35281a;
   --bre-danger-weak: #3a1b18;
   --bre-switch-track: #4a4b4d;
+  --bre-switch-knob: #f2f3f5;
   --bre-shadow-pop: 0 2px 5px #00000059, 0 12px 32px -8px #000000a6;
 }
 
@@ -627,7 +642,7 @@ body[data-ds-dark-theme] {
 .bre-secondary-button:disabled { opacity: 0.5; cursor: default; }
 .bre-secondary-button { background: transparent; color: inherit; }
 .bre-effort-message { font-size: 12px; margin: 0; }
-.bre-effort-message.bre-error { color: #c62828; }
+.bre-effort-message.bre-error { color: var(--bre-danger); }
 .bre-effort-message.bre-info { color: var(--dsw-alias-link); }
 /* The note under a control: the board's third level of explanation — 11/16 in
    the faintest ink, an optional 12px glyph hanging in the left margin. Kept as
@@ -702,7 +717,7 @@ body[data-ds-dark-theme] {
   border-color: var(--dsw-alias-brand-primary);
   /* The redesign's focus token: brand border over a soft brand halo, so the
      focused field reads at a glance without a hard outline. */
-  box-shadow: 0 0 0 3px var(--dsw-alias-brand-primary-muted, rgba(77, 112, 255, .14));
+  box-shadow: 0 0 0 3px var(--bre-accent-glow);
 }
 .bre-select:disabled, .bre-text-input:disabled { opacity: 0.6; cursor: default; }
 .bre-select {
@@ -953,7 +968,7 @@ body[data-ds-dark-theme] {
   color: var(--bre-ink-hint);
 }
 /* While the search holds a query the model column lists matches across every
-   provider; the muted prefix says which one each row belongs to. */ 
+   provider; the muted prefix says which one each row belongs to. */
 .bre-option-origin { color: var(--bre-ink-hint); }
 /* The footer: the reasoning level switched IN PLACE — its name on the left and
    the level under the thumb on the right, above a 6px track whose stops are
@@ -1201,8 +1216,8 @@ body:not([data-ds-dark-theme]) .bre-tip {
   margin: 8px;
   padding: 8px 10px;
   border-radius: 8px;
-  color: var(--dsw-alias-state-error-primary, #c83e4d);
-  background: var(--dsw-alias-state-error-tertiary, rgba(220,55,70,.08));
+  color: var(--bre-danger);
+  background: var(--bre-danger-weak);
   font-size: 11px;
 }
 /* ---- Models-page slider toggle (boxed setting item) ----
@@ -1211,7 +1226,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
 .bre-slider-setting {
   margin-top: 12px;
   padding: 0 14px;
-  border: 1px solid var(--dsw-alias-stroke-secondary, rgba(121,126,145,.2));
+  border: 1px solid var(--bre-line-3);
   border-radius: 12px;
   background: transparent;
 }
@@ -1247,7 +1262,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--dsw-alias-fill-quaternary, #c7cbd3);
+  background: var(--bre-switch-track);
   cursor: pointer;
   transition: background 150ms ease;
 }
@@ -1701,7 +1716,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
 }
 .bre-headers-edit input.bre-text-input:focus {
   border-color: var(--dsw-alias-brand-primary, #4d6bfe);
-  box-shadow: 0 0 0 3px var(--dsw-alias-brand-primary-muted, rgba(77, 112, 255, .14));
+  box-shadow: 0 0 0 3px var(--bre-accent-glow);
   outline: none;
 }
 .bre-headers-edit input.bre-text-input:disabled { opacity: 0.6; cursor: default; }
@@ -1743,9 +1758,12 @@ li[data-bre-row-head='1'] input { cursor: pointer; }
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 14px;
-  height: 20px;
+  width: 22px;
+  height: 16px;
   margin-right: 2px;
+  padding: 0;
+  border: none;
+  background: transparent;
   border-radius: 4px;
   color: var(--dsw-alias-label-tertiary, #81858c);
   cursor: grab;
@@ -1773,11 +1791,11 @@ li[data-bre-row-head='1'] input { cursor: pointer; }
   gap: 6px;
   max-width: 260px;
   padding: 5px 10px 5px 7px;
-  border: 1px solid var(--dsw-alias-border-secondary, #e6e8eb);
+  border: 1px solid var(--bre-line-3);
   border-radius: 8px;
-  background: var(--dsw-alias-bg-elevated, #ffffff);
-  box-shadow: 0 6px 18px #0000002e;
-  color: var(--dsw-alias-label-primary, #17181a);
+  background: var(--bre-elevated);
+  box-shadow: var(--bre-shadow-pop);
+  color: var(--bre-ink);
   font-size: 13px;
   line-height: 18px;
   pointer-events: none;
@@ -1824,7 +1842,7 @@ li.bre-row-drop-target { border-color: var(--dsw-alias-brand-primary); }
 }
 
 @media (max-width: 520px) {
-  .bre-drag-grip { width: 18px; height: 24px; }
+  .bre-drag-grip { width: 24px; height: 18px; }
   .bre-drag-ghost { max-width: 180px; font-size: 12px; }
 }
 
@@ -1844,9 +1862,34 @@ li.bre-row-drop-target { border-color: var(--dsw-alias-brand-primary); }
    text cursor and its own click behaviour. The grip takes the height of the
    row's controls, so the pointer has a real target inside a 6px-gap grid. */
 .bre-model-grid > .bre-drag-grip {
-  width: 18px;
-  height: 24px;
+  width: 22px;
+  height: 16px;
   margin-right: 0;
+}
+
+/* DSH 0.3 renders its own native model drag indicator (span.modelGrip with a
+   six-dot SVG inside) and modelDragHandle on folded model rows. Replace that
+   dot glyph with the same three horizontal bars (width > height, 14x10) used by
+   provider and key drag grips while keeping native drag behaviour untouched. */
+.bre-tabbed :is([class*="modelGrip"], [class*="modelDragHandle"]) {
+  width: 14px;
+  height: 10px;
+  left: 6px;
+  align-items: center;
+  justify-content: center;
+}
+.bre-tabbed :is([class*="modelGrip"], [class*="modelDragHandle"]) > svg {
+  display: none;
+}
+.bre-tabbed :is([class*="modelGrip"], [class*="modelDragHandle"])::before {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 8px;
+  background:
+    linear-gradient(currentColor, currentColor) 0 0.5px / 100% 1.4px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 50% / 100% 1.4px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 calc(100% - 0.5px) / 100% 1.4px no-repeat;
 }
 
 /* The engine paints the carried row and the row under the pointer with the same
@@ -1884,7 +1927,7 @@ div.bre-row-dragging { opacity: .5; }
   padding: 0;
   border: none;
   border-radius: 9px;
-  background: var(--dsw-alias-bg-tertiary, #d7dae0);
+  background: var(--bre-switch-track);
   cursor: pointer;
   transition: background 140ms ease;
 }
@@ -1897,16 +1940,16 @@ div.bre-row-dragging { opacity: .5; }
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--dsw-alias-bg-elevated, #ffffff);
+  background: var(--bre-switch-knob);
   box-shadow: 0 1px 2px #00000026;
   transition: transform 140ms ease;
 }
 
-.bre-provider-switch:not([aria-checked='true']):hover { background: var(--dsw-alias-bg-quaternary, #c9ccd2); }
+.bre-provider-switch:not([aria-checked='true']):hover { filter: brightness(0.94); }
 
 .bre-provider-switch[aria-checked='true'] { background: var(--dsw-alias-brand-primary, #4d6bfe); }
 
-.bre-provider-switch[aria-checked='true']:hover { background: var(--dsw-alias-brand-primary-hover, #3f5ce8); }
+.bre-provider-switch[aria-checked='true']:hover { filter: brightness(0.92); }
 
 .bre-provider-switch[aria-checked='true']::after { transform: translateX(12px); }
 
@@ -1941,8 +1984,8 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   margin-right: 8px;
   padding: 1px 4px 1px 8px;
   border-radius: 9px;
-  background: var(--dsw-alias-bg-tertiary, #eef0f4);
-  color: var(--dsw-alias-label-secondary, #6b7280);
+  background: var(--bre-sunken);
+  color: var(--bre-ink-2);
   font: inherit;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
@@ -1979,7 +2022,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-provider-balance-refresh:hover {
   opacity: 1;
-  background: var(--dsw-alias-bg-quaternary, #e2e5ea);
+  background: var(--bre-hover);
 }
 
 .bre-provider-balance-refresh:focus-visible {
@@ -2244,7 +2287,6 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    gave it, so showing must not declare a display at all. */
 .bre-tabbed:not([data-bre-tab='provider']) [data-bre-region='provider'],
 .bre-tabbed:not([data-bre-tab='models']) [data-bre-region='models'],
-.bre-tabbed:not([data-bre-tab='fingerprint']) [data-bre-region='fingerprint'],
 .bre-tabbed:not([data-bre-tab='advanced']) [data-bre-region='advanced'] {
   display: none !important;
 }
@@ -2258,24 +2300,72 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    that changed its markup simply keeps its own stacked layout. The endpoint
    field opts out: its family chip + title row is its own shape (the design's
    endpoint row), and its title carries the 更多端点 toggle besides. */
-.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([data-bre-endpoint-field]):not(.bre-key-managed) {
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):not(.bre-key-managed) {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   column-gap: 8px;
+  row-gap: 6px;
 }
-.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([data-bre-endpoint-field]):not(.bre-key-managed) > label {
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):not(.bre-key-managed) > label {
   display: contents;
+}
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):not(.bre-key-managed) > [class*='fieldLabel'] {
+  grid-column: 1;
+  min-height: 32px;
+  align-items: center;
 }
 /* The input sits BESIDE its label — the same two-column shape on every card,
    create or edit (新增供应商的 api 密钥字段与修改卡不一致). A field with no
    label of its own (the provider id on the create card) spans the form instead
    of squeezing into the label column. The endpoint field's input keeps its own
    grid's second column — the same specificity race, won back explicitly. */
-.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not(.bre-key-managed) > :is(input, select, .bre-protocol-cards, [class*='keyInput'], [class*='keyDisplay']) { grid-column: 2; }
-.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not(.bre-key-managed) > :is(p, [class*='Hint'], [class*='error'], [class*='retryBody']) { grid-column: 2; }
-.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not(.bre-key-managed):not(:has(> label, > [class*='fieldLabel'])) > input { grid-column: 1 / -1; }
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not(.bre-key-managed) > :is(input, select, .bre-protocol-cards, [class*='keyInput'], [class*='keyDisplay']) { grid-column: 2; }
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not(.bre-key-managed) > :is(p, [class*='Hint'], [class*='error'], [class*='retryBody']) { grid-column: 2; }
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not(.bre-key-managed):not(:has(> label, > [class*='fieldLabel'])) > input { grid-column: 1 / -1; }
 .bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] [data-bre-endpoint-field] > input { grid-column: 2; }
+/* When an unknown protocol (e.g. Gemini API) has no OpenAI/Anthropic family
+   tag, the API address field drops data-bre-endpoint-field but still carries
+   the inline 更多端点 toggle inside its fieldLabel and extra rows under it.
+   Keep its header full-width and its input / extra rows aligned cleanly instead
+   of squeezing "API 地址 更多端点" into the 96px left column. */
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):has([data-bre-endpoint-toggle]) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):has([data-bre-endpoint-toggle]) > [class*='fieldLabel'] {
+  min-height: 0;
+}
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):has([data-bre-endpoint-toggle]) > input {
+  width: 100%;
+}
+/* CustomProviderCard (0.3+) groups two fields side by side inside .fieldPair.
+   Stacking .fieldPair into one column inside the taken-over provider tab keeps
+   each 96px label + input/protocol-cards/endpoint row at full width instead of
+   squeezing two 2-column grids into half the card width and colliding. */
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] [class*='fieldPair'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* 0.3+ EditorFooter sticky bar paints var(--dsw-alias-bg-module-platform) and
+   a 100vh ::after curtain; inside a taken-over card whose fill was unified to
+   settings-card-fill, unify the sticky footer background and neutralize the
+   unnecessary extra border-top on .editorActions inside .editorFooterSticky. */
+.bre-tabbed [data-bre-editor-body] [class*='editorFooterSticky'] {
+  background: var(--dsw-alias-settings-card-fill, var(--bre-surface));
+}
+.bre-tabbed [data-bre-editor-body] [class*='editorFooterSticky'] [class*='editorActions'] {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+/* 0.3+ ModelRow renders .modelAdvanced in grid-column 1/3 (two of the four
+   subgrid tracks), which leaves a 62px right-side gutter and squeezes the
+   injected effort editor; spanning 1/-1 gives the row's full width cleanly. */
+.bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] [class*='modelRow'] > [class*='modelAdvanced'] {
+  grid-column: 1 / -1;
+}
 /* The extra address rows need no indent of their own: their chip is the same
    fixed 96px prefix the field's chip takes, so the row's input already sits in
    the field input's column (see .bre-endpoint-family above). */
@@ -2423,6 +2513,23 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] section[class*='fold'][data-bre-region='models'] > [class*='foldHead'] > [class*='foldActions'] {
   gap: 8px;
 }
+/* 0.3+ FoldSection renders native secondaryButton inside foldActions; align
+   our auto-effort button height and visual rhythm with it. */
+.bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] [class*='foldActions'] > .bre-auto-effort {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 0.5px solid var(--bre-line-3);
+  border-radius: var(--bre-r-sm);
+  background: transparent;
+  color: var(--bre-ink);
+  font-size: 12px;
+  line-height: 18px;
+}
+.bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] [class*='foldActions'] > .bre-auto-effort:hover {
+  background: var(--bre-hover);
+}
 
 /* The catalogue heading names a box this pane has already named for the user:
    the Models tab IS the catalogue, so "模型目录" says it twice, and
@@ -2459,24 +2566,6 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] [class*='modelListHead'] > button:has(+ .bre-auto-effort),
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] [class*='modelListHead'] > button:not(.bre-auto-effort):last-of-type {
   margin-left: auto;
-}
-
-/* The Fingerprint pane keeps the body under it too, and the "Customized" group
-   stands there as an empty shell wearing its separator: on this tab every child
-   of the group is a pane claim (the identity fields, the catalogue) or the
-   dismissed summary, so the .5px line sat over a bare 22px strip between the
-   pane above and the commit row below. The separator's job is to divide the
-   group from the key field above it — this tab shows neither — so it goes, with
-   the group's and its body's top padding, the same way the Models pane's did.
-   The commit row's own hairline stays: it is the footer divider every tab's
-   save row wears, and the shell's was the second line the pane had no use for. */
-.bre-tabbed[data-bre-tab='fingerprint'] [data-bre-editor-body] details[class*='customized'] {
-  border-top: none;
-  padding-top: 0;
-}
-
-.bre-tabbed[data-bre-tab='fingerprint'] [data-bre-editor-body] details[class*='customized'] > [class*='customizedBody'] {
-  padding-top: 0;
 }
 
 /* The click's answer, as a bubble at the top of the window that takes itself
@@ -2577,8 +2666,16 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 /* The official label/help and the scope probe share a compact header. Grid
    keeps the action on the first line and validation copy on its own line;
-   unlike a negative offset, it also works as fonts and card widths change. */
+   unlike a negative offset, it also works as fonts and card widths change.
+   Specificity beats the host's .field flex-column rule on DSH 0.3+. */
 .bre-key-managed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 0;
+}
+.bre-tabbed [data-bre-editor-body] .bre-key-managed {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -2588,6 +2685,8 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-key-managed > :first-child { grid-column: 1; grid-row: 1; }
 .bre-key-managed > p { grid-column: 1 / -1; }
+.bre-key-managed > [class*='Hint'],
+.bre-key-managed > [class*='error'] { grid-column: 1 / -1; }
 
 .bre-keys-probe-host {
   grid-column: 2;
@@ -2596,6 +2695,24 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   align-items: center;
   justify-content: flex-end;
   white-space: nowrap;
+  justify-self: end;
+}
+/* The probe link inside the key-field header sits flush on the right edge,
+   matching the fieldLabel baseline with no extra button padding or drift. */
+.bre-keys-probe-host .bre-link-button {
+  padding: 0;
+  line-height: 18px;
+}
+/* When an unknown protocol (e.g. Gemini API) has no family tag, .bre-endpoint-toggle
+   is still appended inside .fieldLabel; ensure the label stays flex-aligned and
+   extra rows sit cleanly in full width under the input. */
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):has([data-bre-endpoint-toggle]) > [data-bre-endpoint-rows] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):has([data-bre-endpoint-toggle]) > [data-bre-endpoint-rows][hidden] {
+  display: none;
 }
 
 /* A field that failed validation grows a message line under the input; the eye
@@ -2767,7 +2884,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   transition: background 120ms ease;
 }
 
-.bre-keys-row:hover { background: var(--dsw-alias-fill-tertiary, rgba(120, 125, 140, .07)); }
+.bre-keys-row:hover { background: var(--bre-hover); }
 
 /* The switch at the head of every key row: a ring with a check inside it. While
    the key is switched into use the WHOLE icon is the brand blue — ring and glyph
@@ -3200,7 +3317,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   cursor: pointer;
 }
 
-.bre-protocol-option:hover { background: var(--dsw-alias-fill-tertiary, rgba(120, 125, 140, .09)); }
+.bre-protocol-option:hover { background: var(--bre-hover); }
 
 .bre-protocol-option:focus-visible {
   outline: none;
@@ -3228,7 +3345,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-protocol-option[aria-selected='true'] { background: transparent; }
 
 .bre-protocol-option[aria-selected='true']:hover {
-  background: var(--dsw-alias-fill-tertiary, rgba(120, 125, 140, .09));
+  background: var(--bre-hover);
 }
 
 .bre-protocol-option-text {
@@ -3289,7 +3406,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   gap: 2px;
   padding: 2px;
   border-radius: 10px;
-  background: var(--dsw-alias-fill-tertiary, rgba(120, 125, 140, .09));
+  background: var(--bre-sunken);
 }
 
 .bre-protocol-card {
@@ -3465,10 +3582,10 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   align-items: center;
   gap: 4px;
   padding: 4px 10px;
-  border: 1px solid var(--dsw-alias-line-regular, #d8dbe2);
+  border: 1px solid var(--bre-line-3);
   border-radius: 999px;
   background: transparent;
-  color: var(--dsw-alias-label-primary, #0f1115);
+  color: var(--bre-ink);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -3488,8 +3605,8 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    the tint IS the border, and a second one doubled the weight. */
 .bre-keys-chip.is-selected {
   border-color: transparent;
-  background: var(--dsw-alias-brand-primary-muted, #eef2ff);
-  color: var(--dsw-alias-brand-primary, #3b82f6);
+  background: var(--bre-accent-weak);
+  color: var(--bre-accent-ink);
 }
 
 .bre-keys-chip-mark {
@@ -3513,7 +3630,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   gap: 6px;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--dsw-alias-line-faint, #eceef2);
+  border-top: 1px solid var(--bre-line-1);
 }
 
 .bre-keys-endpoint-row {
@@ -3698,12 +3815,15 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    in a narrow row, but copy keeps its hit area. 28px is the enable switch's
    20px plus the row's 8px gap. */
 .bre-keys-value {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
   max-width: calc(100% - 28px);
+}
+.bre-keys-row > .bre-drag-grip {
+  margin-right: 0;
 }
 
 /* The enable check: a ring that fills. Filled is accent with a white tick, empty
@@ -3825,6 +3945,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    The row stays on one line — a second line would push its height under the
    pointer — and the preview is what gives way if a narrow row runs out of room. */
 .bre-keys-actions {
+  flex: 0 0 auto;
   flex-wrap: nowrap;
   white-space: nowrap;
   justify-content: flex-end;
@@ -4049,300 +4170,6 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   .bre-keys-actions, .bre-keys-add, .bre-keys-chip { transition: none; }
 }
 
-/* ---- 指纹检测页签 / the fingerprint tab pane ----------------------------
-
-   A SEPARATE pane, never a field in the model row: the model grid keeps its
-   five columns and its own meaning (one row = one configuration), while this
-   page is one row per model of one provider's health check. Everything here
-   is ours — the pane's root carries data-bre-fingerprint, which is the bit
-   the tab pass reads to decide the tab exists at all. No overlays, no toasts,
-   no progress bar: progress is the row badge and nothing else (m00702). */
-
-.bre-fingerprint {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 4px 0 2px;
-  min-width: 0;
-}
-
-.bre-fp-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.bre-fp-head .grow,
-.bre-fp-family .grow,
-.bre-fp-row-head .grow { flex: 1 1 auto; min-width: 0; }
-
-.bre-fp-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--bre-ink);
-}
-.bre-fp-count,
-.bre-fp-evidence,
-.bre-fp-k {
-  font-size: 11px;
-  color: var(--bre-ink-3);
-}
-/* The status line is a STATUS, not a progress bar — it reports how the last
-   run came out and, while a batch is going, where it is. 既然是状态行，就
-   不该比徽章更响。 */
-.bre-fp-summary {
-  font-size: 12px;
-  color: var(--bre-ink-2);
-}
-.bre-fp-intro {
-  margin: 0;
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--bre-ink-3);
-}
-.bre-fp-error {
-  margin: 0;
-  font-size: 11px;
-  color: var(--bre-danger);
-}
-
-/* One button for the whole provider. Quiet by default and quiet while it
-   runs — it only greys out. 一个强调色只表达状态，而"正在跑"已经在徽章和
-   状态行上说了两遍。 */
-.bre-fp-all,
-.bre-fp-action {
-  appearance: none;
-  height: 26px;
-  padding: 0 11px;
-  border: 1px solid var(--bre-line-3);
-  border-radius: var(--bre-r-sm);
-  background: var(--bre-surface);
-  color: var(--bre-ink-2);
-  font: inherit;
-  font-size: 11.5px;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all var(--bre-t) var(--bre-ease);
-}
-.bre-fp-all:hover:not(:disabled),
-.bre-fp-action:hover:not(:disabled) {
-  border-color: var(--bre-line-4);
-  color: var(--bre-ink);
-}
-.bre-fp-all:focus-visible,
-.bre-fp-action:focus-visible {
-  outline: none;
-  border-color: var(--bre-accent);
-  box-shadow: 0 0 0 3px var(--bre-accent-glow);
-}
-/* The fold control is borderless, so its focus ring rides the model id. */
-.bre-fp-fold:focus-visible {
-  outline: none;
-  border-radius: var(--bre-r-sm);
-  box-shadow: 0 0 0 2px var(--bre-accent-glow);
-}
-.bre-fp-all:disabled,
-.bre-fp-action:disabled { opacity: 0.55; cursor: default; }
-
-.bre-fp-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.bre-fp-row {
-  border: 1px solid var(--bre-line-2);
-  border-radius: var(--bre-r-md);
-  background: var(--bre-surface);
-  overflow: hidden;
-}
-.bre-fp-row-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  min-height: 44px;
-  padding: 6px 12px;
-}
-/* The result card's fold control: chevron + model id as ONE button, so the
-   target is the label the user reads and the row keeps a keyboard path to its
-   own result card. Quiet until hover — the chevron alone carries the state. */
-.bre-fp-fold {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: -6px -4px -6px -8px;
-  padding: 6px 4px 6px 8px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  min-width: 0;
-}
-.bre-fp-fold:hover .bre-fp-model { color: var(--bre-accent); }
-.bre-fp-chev { flex: none; color: var(--bre-ink-3); opacity: .7; }
-.bre-fp-model {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  color: var(--bre-ink);
-  overflow-wrap: anywhere;
-}
-
-/* The badge is the ONLY place a verdict is painted. 19px, a 5px corner and a
-   hairline stroke, so a column of them reads as one instrument. State is the
-   colour; the words say which state. */
-.bre-fp-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 19px;
-  padding: 0 6px;
-  border: 1px solid var(--bre-line-3);
-  border-radius: 5px;
-  background: var(--bre-surface);
-  color: var(--bre-ink-3);
-  font-size: 11px;
-  line-height: 1;
-  white-space: nowrap;
-}
-.bre-fp-badge.is-idle { color: var(--bre-ink-3); }
-.bre-fp-badge.is-queued { color: var(--bre-ink-3); border-style: dashed; }
-.bre-fp-badge.is-running {
-  border-color: var(--bre-accent-line);
-  background: var(--bre-accent-weak);
-  color: var(--bre-accent-ink);
-}
-.bre-fp-badge.is-identified {
-  border-color: var(--bre-accent-line);
-  background: var(--bre-accent-weak);
-  color: var(--bre-accent-ink);
-}
-.bre-fp-badge.is-doubtful { color: var(--bre-warn); border-color: var(--bre-warn); }
-.bre-fp-badge.is-failed { color: var(--bre-danger); background: var(--bre-danger-weak); }
-
-/* The result card: where the numbers came from, what they say, and what they
-   cannot say. Sunken, so it reads as evidence under the row rather than as
-   another row. */
-.bre-fp-body {
-  padding: 10px 12px 12px;
-  background: var(--bre-sunken);
-  border-top: 1px solid var(--bre-line-1);
-}
-.bre-fp-family {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.bre-fp-v {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--bre-ink);
-}
-/* 逐题那一行：三颗药丸，紧贴「家族 / 相似度」下方（m00136）。
-   Grammar is the badge's — 19px, 5px corner, 11px text, one hairline — so the
-   result card reads as one instrument instead of a second design. Only the
-   state changes colour, and the state is exactly three: counted (success),
-   not counted (warn), early-stopped (muted, dashed, because nothing failed).
-
-   一行就是一行（m00557）：三颗并排、不换行、不收缩，靠「Q1 312 · 计入」
-   这种窄标签把宽度压回来；换行会让三题读成两张表。 */
-.bre-fp-chals {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  min-width: 0;
-  /* 药丸三颗合计约 320px，窄窗才用得上：宁可横向滚一点，也不让第三颗被
-     .bre-fp-row 的 overflow:hidden 悄悄裁掉。 */
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.bre-fp-chal {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  height: 19px;
-  padding: 0 6px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  font-size: 11px;
-  line-height: 1;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.bre-fp-chal.is-counted {
-  background: var(--bre-ok-weak);
-  color: var(--bre-ok-ink);
-}
-.bre-fp-chal.is-rejected {
-  background: var(--bre-warn-weak);
-  color: var(--bre-warn);
-}
-.bre-fp-chal.is-skipped {
-  border-color: var(--bre-line-3);
-  border-style: dashed;
-  background: transparent;
-  color: var(--bre-ink-3);
-}
-.bre-fp-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 6px;
-}
-.bre-fp-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.bre-fp-bar-name {
-  width: 132px;
-  flex: 0 0 auto;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  color: var(--bre-ink-2);
-  overflow-wrap: anywhere;
-}
-/* The bar is a measurement, so it gets no colour of its own — only the top
-   candidate is tinted. 一个强调色只表达状态，而"第一名"就是这里的结论。 */
-.bre-fp-bar-fill {
-  height: 6px;
-  min-width: 2px;
-  flex: 0 1 auto;
-  border-radius: var(--bre-r-pill);
-  background: var(--bre-line-3);
-}
-.bre-fp-bar-fill.is-top { background: var(--bre-accent); }
-.bre-fp-bar-value {
-  font-size: 11px;
-  color: var(--bre-ink-3);
-  font-variant-numeric: tabular-nums;
-}
-.bre-fp-note {
-  margin: 10px 0 0;
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--bre-ink-3);
-}
-/* The timing line answers "why was this slow" in one muted sentence:
-   a long first-token wait means thinking preamble, a low chars/s means
-   provider throughput. Same voice as the note, one line, no numbers that
-   pretend to be measurements they are not. */
-.bre-fp-timing {
-  margin: 6px 0 0;
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--bre-ink-3);
-  font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bre-fp-all, .bre-fp-action { transition: none; }
-}
-
 /* ==== Composer library toggle (对话 / 生图) ====
    Pinned to the model switcher's LEFT by position, not by flow: the shell's
    trailing control row wraps on narrow composers, so an in-flow sibling landed
@@ -4361,7 +4188,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   padding: 8px 10px;
   border: 1px solid var(--bre-line-2);
   border-radius: var(--bre-r-md);
-  background: var(--dsw-alias-bg-elevated, #ffffff);
+  background: var(--bre-elevated);
 }
 .bre-image-card-main {
   display: flex;
@@ -4397,7 +4224,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   border: 1px solid var(--bre-line-2);
   border-radius: var(--bre-r-sm);
   padding: 3px 9px;
-  background: var(--dsw-alias-bg-elevated, #ffffff);
+  background: var(--bre-elevated);
   color: var(--bre-ink-2);
   font: inherit;
   font-size: 12px;
@@ -4451,7 +4278,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   padding: 0;
   border: 1px solid var(--bre-line-2);
   border-radius: 50%;
-  background: var(--dsw-alias-bg-elevated, #ffffff);
+  background: var(--bre-elevated);
   color: var(--bre-ink-2);
   font: inherit;
   line-height: 1;
@@ -4494,8 +4321,8 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   flex-direction: column;
   border-radius: 16px;
   border: 1px solid var(--bre-line-2);
-  background: var(--dsw-alias-bg-elevated, #ffffff);
-  box-shadow: 0 18px 48px #00000038;
+  background: var(--bre-elevated);
+  box-shadow: var(--bre-shadow-pop);
   overflow: hidden;
 }
 .bre-config-head {
@@ -4735,8 +4562,8 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-config-select {
   border: 1px solid var(--bre-line-2);
   border-radius: 6px;
-  background: var(--dsw-alias-bg-elevated, #ffffff);
-  color: var(--bre-ink-1);
+  background: var(--bre-elevated);
+  color: var(--bre-ink);
   font: inherit;
   font-size: 12px;
   padding: 3px 6px;

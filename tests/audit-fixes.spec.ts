@@ -7,14 +7,14 @@
  *   - wire-forbidden header names riding the overlay (audit F5 / S1/P1-3)
  *   - providers:{x:null} killing the plugin at boot (audit F4 / P1-2/S3)
  *   - key-index fail-closed messages + scope widening (audit F20/F7/M-11)
- *   - route-level hygiene: DIAG method check, fingerprint no-store
+ *   - route-level hygiene: DIAG method check
  */
 
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { DIAG_PATH, FINGERPRINT_PATH, HEADERS_CONFIG_PATH, KEY_INDEX_PATH, PROBE_PATH } from '../src/constants.js'
+import { DIAG_PATH, HEADERS_CONFIG_PATH, KEY_INDEX_PATH, PROBE_PATH } from '../src/constants.js'
 import { apply } from '../src/index.js'
 import { displayUrl, redactUrlSecrets } from '../src/listing.js'
 import { buildHeaderIndex, isSendableHeader } from '../src/headers-core.js'
@@ -177,14 +177,6 @@ describe('DIAG route method check (F23)', () => {
     expect((await call(routes, DIAG_PATH, { method: 'POST' })).status).toBe(405)
     expect((await call(routes, DIAG_PATH, { method: 'DELETE' })).status).toBe(405)
     expect((await call(routes, DIAG_PATH)).status).toBe(200)
-  })
-})
-
-describe('fingerprint route no-store on every verb (F24)', () => {
-  it('GET carries cache-control: no-store', async () => {
-    const routes = fakeHost(ONE_RELAY)
-    const answer = await call(routes, `${FINGERPRINT_PATH}?route=relay`)
-    expect({ status: answer.status, noStore: answer.headers['cache-control'] }).toMatchObject({ status: 200, noStore: 'no-store' })
   })
 })
 

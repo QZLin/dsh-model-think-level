@@ -375,22 +375,24 @@ export function dropLineTop(row: HTMLElement, after: boolean): number {
   return after ? rect.bottom + ROW_GAP / 2 - 1 : rect.top - ROW_GAP / 2 - 1
 }
 
-/** Six dots, drawn rather than fetched, so the grip needs no asset URL. */
+/** Three horizontal bars (width > height), drawn inline so the grip needs no asset URL. */
 function gripIcon(): SVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg')
-  svg.setAttribute('width', '10')
-  svg.setAttribute('height', '14')
-  svg.setAttribute('viewBox', '0 0 10 14')
+  svg.setAttribute('width', '14')
+  svg.setAttribute('height', '10')
+  svg.setAttribute('viewBox', '0 0 14 10')
   svg.setAttribute('fill', 'none')
   svg.setAttribute('aria-hidden', 'true')
-  const dots: ReadonlyArray<readonly [number, number]> = [[2.5, 3], [7.5, 3], [2.5, 7], [7.5, 7], [2.5, 11], [7.5, 11]]
-  for (const [cx, cy] of dots) {
-    const dot = document.createElementNS(SVG_NS, 'circle')
-    dot.setAttribute('cx', String(cx))
-    dot.setAttribute('cy', String(cy))
-    dot.setAttribute('r', '1.2')
-    dot.setAttribute('fill', 'currentColor')
-    svg.appendChild(dot)
+  for (const y of [2, 5, 8]) {
+    const line = document.createElementNS(SVG_NS, 'line')
+    line.setAttribute('x1', '1.5')
+    line.setAttribute('x2', '12.5')
+    line.setAttribute('y1', String(y))
+    line.setAttribute('y2', String(y))
+    line.setAttribute('stroke', 'currentColor')
+    line.setAttribute('stroke-width', '1.4')
+    line.setAttribute('stroke-linecap', 'round')
+    svg.appendChild(line)
   }
   return svg
 }

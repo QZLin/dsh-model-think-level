@@ -85,7 +85,6 @@ import { installCompatWriteSeam } from './injection/compat-write-seam.js'
 import { createModelsPage } from './injection/models-page.js'
 import { httpKeyManagerClient } from './key-manager-client.js'
 import { warmStoredKeyLists } from './key-list-warm.js'
-import { teardownFingerprintRunners } from './fingerprint-runner.js'
 import { createSessionDirectoryTracker } from './injection/session-directory.js'
 import { createErrorDetail } from './injection/error-detail.js'
 import {
@@ -300,10 +299,6 @@ export function apply(ctx: ClientContext): void {
   // own draft, so the plugin's uncommitted edits go with it. (The dispose
   // effect above keeps the ledger for a same-document fiber cycle, where the
   // card survives.)
-  //
-  // The fingerprint queue goes too — but only what is still in flight. A check
-  // that already finished wrote its own verdict when it finished, so nothing
-  // earned is thrown away by leaving.
   ctx.effect(() => {
     const onPageHide = (): void => {
       modelsPage.flushOnUnload()
@@ -311,7 +306,6 @@ export function apply(ctx: ClientContext): void {
       // next boot; the boot arbitrate would repair it, but the file might
       // already have travelled.
       flushOrderSync()
-      teardownFingerprintRunners()
     }
     window.addEventListener('pagehide', onPageHide)
     return () => { window.removeEventListener('pagehide', onPageHide) }

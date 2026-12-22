@@ -116,6 +116,17 @@ const COPY_PATHS: readonly string[] = [
   'M4.1 5.75h4.55a1.6 1.6 0 0 1 1.6 1.6v4.55a1.6 1.6 0 0 1-1.6 1.6H4.1a1.6 1.6 0 0 1-1.6-1.6V7.35a1.6 1.6 0 0 1 1.6-1.6Z',
 ]
 
+/** Three horizontal bars for drag reordering (width > height). */
+function DragGripIcon(): ReactNode {
+  return (
+    <svg viewBox="0 0 14 10" width={14} height={10} fill="none" aria-hidden="true" focusable="false">
+      <line x1="1.5" y1="2" x2="12.5" y2="2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <line x1="1.5" y1="5" x2="12.5" y2="5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <line x1="1.5" y1="8" x2="12.5" y2="8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 /** How long the copied row keeps its tick before returning to the copy glyph. */
 const COPIED_TICK_MS = 1_600
 
@@ -971,7 +982,7 @@ export function KeyManager(props: KeyManagerProps): ReactNode {
                     ;[refs[at], refs[to]] = [refs[to], refs[at]]
                     void run(() => client.reorder!(route, refs), undefined)
                   }}
-                >⠿</button> : null}
+                ><DragGripIcon /></button> : null}
                 {/* The row's switch: clicking it moves the key into or out of
                     the routing pool. There is no default badge to be found
                     beside it — eligible keys sign in list order. */}

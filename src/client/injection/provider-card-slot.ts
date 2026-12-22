@@ -26,7 +26,6 @@ import type { ReactNode } from 'react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { PI_AI_NS, PLUGIN_ID } from '../../constants.js'
 import { AdvancedPane } from '../AdvancedPane.js'
-import { FingerprintPane } from '../FingerprintPane.js'
 import { EditorTabBar } from './editor-tab-bar.js'
 import { editorCardOf } from './editor-tabs.js'
 import type { ClientContext, RemoteApi, SlotRegistrarFace } from '../types.js'
@@ -49,7 +48,6 @@ interface ProviderCardOccurrence {
 export type ProviderCardSlotProps = ProviderCardOccurrence & {
   api: RemoteApi
   t: Translate
-  /** The client root, so the fingerprint pane can subscribe to document edits. */
   ctx?: ClientContext
 }
 
@@ -89,7 +87,7 @@ function dismissCard(card: HTMLElement | null): void {
  * itself with the official editor. Exported for its own tests (the registration
  * below is the production path).
  */
-export function ProviderCardSlot({ provider, api, t, ctx }: ProviderCardSlotProps): ReactNode {
+export function ProviderCardSlot({ provider, api, t }: ProviderCardSlotProps): ReactNode {
   const host = useRef<HTMLDivElement | null>(null)
   const route = provider?.provider
   // The card is read at press time, not captured: the row a slot mounts in is
@@ -171,11 +169,6 @@ export function ProviderCardSlot({ provider, api, t, ctx }: ProviderCardSlotProp
     // disguise) and owns their single commit row, which is why it is a single
     // child here rather than two siblings with a Save between them.
     createElement(AdvancedPane, { route, api, t, onDismiss: dismiss }),
-    // The fingerprint pane is a THIRD child of the mount, a sibling of the
-    // headers section — never inside the official body. That is what lets the
-    // tab pass treat the two as separate panes while the bar and both stay
-    // visible across tabs.
-    createElement(FingerprintPane, { route, api, t, ctx, host }),
   )
 }
 

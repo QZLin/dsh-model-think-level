@@ -522,7 +522,12 @@ describe('Models-page provider rows', () => {
     expect(chip.querySelector('.bre-drag-ghost-name')?.textContent).toBe('Aliyun')
     const icon = chip.firstElementChild as SVGElement
     expect(icon.tagName.toLowerCase()).toBe('svg')
-    expect(icon.childNodes).toHaveLength(6)
+    // Three horizontal bars, wider than tall (14x10).
+    expect(icon.childNodes).toHaveLength(3)
+    expect(Number(icon.getAttribute('width'))).toBeGreaterThan(Number(icon.getAttribute('height')))
+    for (const child of Array.from(icon.children)) {
+      expect(child.tagName.toLowerCase()).toBe('line')
+    }
 
     const state = createProviderOrderState()
     reconcileProviderOrder(document.body, deps(), state)

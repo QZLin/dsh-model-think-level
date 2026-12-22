@@ -761,7 +761,7 @@ describe('the reshaped provider card', () => {
   it('draws the protocol cards as one segmented bar, not three loose buttons', () => {
     // User item 1: the segments share a track and the chosen one owns the pill.
     expect(STYLES).toContain('.bre-protocol-cards {')
-    expect(STYLES).toContain('background: var(--dsw-alias-fill-tertiary, rgba(120, 125, 140, .09));')
+    expect(STYLES).toContain('background: var(--bre-sunken);')
     expect(STYLES).toContain('.bre-protocol-card.is-selected {')
     expect(STYLES).toContain('background: var(--dsw-alias-bg-layer-1, #fff);')
   })
