@@ -1,5 +1,5 @@
 /**
- * Editor-tabs tests: the four-tab takeover of the official provider editor.
+ * Editor-tabs tests: the three-tab takeover of the official provider editor.
  *
  * The pass is attribute-and-structure only — it never creates, moves or removes
  * a node — so the fixture supplies the DOM both owners contribute: the official

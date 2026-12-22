@@ -33,12 +33,13 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  window.localStorage.clear()
   vi.unstubAllGlobals()
   vi.resetModules()
 })
 
 describe('a page that already has a list', () => {
-  it('paints it without asking the host, after the module cache is gone', async () => {
+  it('paints persisted rows after restart without a request, then revalidates them', async () => {
     const calls: string[] = []
     stubFetch(calls)
 
@@ -56,17 +57,7 @@ describe('a page that already has a list', () => {
     expect(painted?.endpoints.openai).toBe('https://direct.ab-in.cn/v1')
     // Nothing was read for the first paint.
     expect(calls).toHaveLength(1)
-  })
 
-  it('still revalidates behind the painted rows', async () => {
-    const calls: string[] = []
-    stubFetch(calls)
-
-    let client = (await import('../src/client/key-manager-client.js')).httpKeyManagerClient
-    await client.list('abinin')
-
-    vi.resetModules()
-    client = (await import('../src/client/key-manager-client.js')).httpKeyManagerClient
     // The panel's mount read asks the host even when something is painted:
     // preferCache must not short-circuit across a restart.
     await client.list('abinin', { preferCache: true })

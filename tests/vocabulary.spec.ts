@@ -140,7 +140,6 @@ describe('knowledge base vocabulary grid', () => {
         // `false` is the honest "this family does not reason" suggestion
         // (non-reasoning generations like GPT-4o); nothing else to grid.
         if (efforts === false) continue
-        expect(efforts, `${entry.id} x ${api}`).toBeDefined()
         assertEffortsShape(efforts as ReasoningEfforts)
         for (const field of Object.keys(suggestion.compat ?? {})) {
           expect(

@@ -9,6 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
 import { ComposerSlider, effectiveEffortIndex, sliderLevels } from '../src/client/ComposerSlider.js'
 import { setModelOrder, syncModelOrders } from '../src/client/model-order.js'
 
@@ -722,5 +723,35 @@ describe('ComposerSlider image-generation rows and capacity tag', () => {
     const caps = Array.from(container.querySelectorAll<HTMLElement>('.bre-provider-models .bre-option-cap'))
     expect(caps.map(el => el.textContent)).toEqual(['128K', '1M'])
     root.unmount()
+  })
+})
+
+describe('ComposerSlider model rows', () => {
+  it('puts context size before capability icons so icons share the right edge', () => {
+    const { directory } = fixture({ current: null, groups: onlyModel({
+      id: 'vision-model', name: 'Vision model',
+      reasoning: { efforts: [{ id: 'high', name: 'High' }] },
+    }) })
+    const configuredInputs = fakeFacts({
+      aliyun: { 'vision-model': { input: ['image'], contextWindow: 131_072 } },
+    })
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    flushSync(() => root.render(createElement(ComposerSlider, {
+      directory,
+      configuredInputs,
+      t: (key: string) => key,
+    })))
+    const row = container.querySelector('.bre-option')
+
+    expect(row?.children).toHaveLength(3)
+    expect(row?.children[0]?.className).toBe('bre-option-name')
+    expect(row?.children[1]?.className).toBe('bre-option-cap')
+    expect(row?.children[1]?.textContent).toBe('128K')
+    expect(row?.children[2]?.className).toBe('bre-option-tags')
+    flushSync(() => root.unmount())
+    container.remove()
   })
 })
