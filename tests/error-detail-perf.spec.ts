@@ -37,7 +37,7 @@ function makeSource(entries: unknown[] = []): FakeSource {
 
 function makeContext(source: FakeSource): ErrorDetailContext {
   const sessions = {
-    list: { getSnapshot: () => ({ current: 's1' }) },
+    list: { getSnapshot: () => ({ byId: { s1: { retainedBy: { mainView: 1 } } } }) },
     binding: () => ({ sessionId: 's1', eventSource: source }),
   }
   return { get: (name: string) => (name === 'sessions' ? sessions : undefined) }

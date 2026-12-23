@@ -112,7 +112,7 @@ describe('the directory the composer picker submits to', () => {
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: sessionId }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: sessionId }) } } },
         modelDirectories: { directoryFor: (id: string) => (id === 's1' ? dirA : dirB) },
       },
     })
@@ -159,7 +159,7 @@ describe('the directory the composer picker submits to', () => {
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => current },
       },
     })
@@ -199,7 +199,7 @@ describe('the directory the composer picker submits to', () => {
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => dir },
       },
     })

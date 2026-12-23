@@ -20,4 +20,5 @@
 - [0013 — 密钥启停、顺序与目录证据分离](0013-key-state-order-and-catalog-evidence.md) — 已接受；空池拒绝原签名、余额过滤启停、范围不插队、目录零交集不自动关闭、密钥拖动与键盘排序
 - [0014 — DeepSeek Harness 0.3.0-rc.2 兼容性](0014-deepseek-harness-0-3-0-rc-2-compatibility.md) — 部分已取代（统一使用 pnpm 继续有效；旧版 0.1/0.2 宿主范围声明已由 [0015](0015-remove-retries-and-dsh-0-3-models-page-ui.md) 收敛为 `^0.3.0-0`）
 - [0015 — 移除插件内置重试/恢复机制并适配 DSH 0.3 模型页 DOM](0015-remove-retries-and-dsh-0-3-models-page-ui.md) — 已接受；移除自动继续、旧话题恢复与多密钥失败换密钥重试/冷却；适配 DSH 0.3 `FoldSection`、只读 `ApiKeyInput`、折叠 `ModelRow`、`SegmentedControl` 与 `modelGrip`，并将 DSH 宿主版本要求收敛为 `^0.3.0-0`
+- [0017 — 移除旧宿主会话选择兼容路径](0017-remove-legacy-session-selection.md) — 已接受；删除旧目录 current 分支，使用主视图绑定，保留启动期目录降级并精简重复集成测试
 - [0016 — 移除指纹检测、隐藏官方重试策略并修复 DSH 0.3 暗色主题与排版](0016-remove-fingerprint-and-polish-dsh-0-3-ui.md) — 已接受；移除指纹检测全栈与页签；隐藏官方「重试策略」表单项；统一供应商/模型/密钥拖拽手柄为三条横线（高 < 长）；修复 DSH 0.3 暗色 token 与 API 密钥/自动探测、Gemini API 地址等排版错位

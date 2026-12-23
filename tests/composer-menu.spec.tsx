@@ -80,7 +80,7 @@ async function withAppliedMenu(
   const directory = directoryFixture()
   const h = makeCtx(api, {
     services: {
-      sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+      uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
       modelDirectories: { directoryFor: () => directory },
     },
   })

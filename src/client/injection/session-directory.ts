@@ -15,28 +15,22 @@
 import { wireEffortMemory } from '../effort-memory.js'
 import type { ModelDirectoryLike } from '../types.js'
 
-// ---- Host faces (structural; both kernels expose the same shape, see
+// ---- Host faces (structural; see
 // ---- client/types.ts). ----
 
 /**
- * The `sessions` service face this needs: the current session id.
- *
- * Through 0.1.6-alpha.1 the catalog snapshot carried the selection as
- * `current`; 0.1.6-alpha.2 dropped it (navigation moved to the view owner) and
- * reports rows as `byId`, each with its `retainedBy` source counts.
+ * The DSH 0.3 session catalog, used during main-view binding startup.
  */
 export interface SessionsLike {
   list?: {
     getSnapshot(): {
-      current?: string
-      ids?: readonly string[]
-      byId?: Record<string, { id?: string; running?: boolean; origin?: string; parentId?: string; retainedBy?: Record<string, number> } | undefined>
+      byId?: Record<string, { id?: string; retainedBy?: Record<string, number> } | undefined>
     }
   }
 }
 
 /**
- * The `ui-session` service face (0.1.6-alpha.2+): its scope adapter exposes the
+ * The `ui-session` service face: its scope adapter exposes the
  * main-view binding, whose `key` is the current session id.
  */
 export interface UiSessionLike {
@@ -49,10 +43,9 @@ interface ModelDirectoriesLike {
 }
 
 /**
- * Resolve the current session id across kernel lines:
- *   1. the list snapshot's `current` (0.1.6-alpha.1 and earlier);
- *   2. the ui-session main binding (0.1.6-alpha.2's authoritative source);
- *   3. the first main-view-retained catalog row — the same preference
+ * Resolve the current session id on the supported DSH 0.3 host:
+ *   1. the ui-session main binding (the authoritative source);
+ *   2. the first main-view-retained catalog row — the same preference
  *      ui-session itself applies, used when that service is absent.
  * A non-empty string is required at every step: an empty id would resolve no
  * session scope and only throw inside the resolver.
@@ -64,11 +57,9 @@ export function currentSessionId(
   sessions: SessionsLike | undefined,
   uiSession: UiSessionLike | undefined,
 ): string | undefined {
-  const snapshot = sessions?.list?.getSnapshot()
-  const direct = snapshot?.current
-  if (typeof direct === 'string' && direct.length > 0) return direct
   const bound = uiSession?.adapter?.current?.getSnapshot?.()?.key
   if (typeof bound === 'string' && bound.length > 0) return bound
+  const snapshot = sessions?.list?.getSnapshot()
   for (const [key, row] of Object.entries(snapshot?.byId ?? {})) {
     if (row === undefined || (row.retainedBy?.['mainView'] ?? 0) <= 0) continue
     return typeof row.id === 'string' && row.id.length > 0 ? row.id : key

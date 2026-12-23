@@ -545,7 +545,7 @@ describe('client apply()', () => {
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => directory },
       },
     })
@@ -622,7 +622,7 @@ describe('client apply()', () => {
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => directory },
       },
     })
@@ -650,60 +650,29 @@ describe('client apply()', () => {
     }
   })
 
-  it('resolves the current session from uiSession when the list snapshot has no `current` (0.1.6-alpha.2)', async () => {
-    // 0.1.6-alpha.2 moved session navigation out of the list snapshot: the
-    // current session is now the main-view binding exposed by ctx.uiSession.
-    // Without this fallback the slider can never resolve a directory and never
-    // mounts at all.
+  it.each([
+    { name: 'main-view binding', services: {
+      sessions: { list: { getSnapshot: () => ({ byId: { stale: { retainedBy: { mainView: 1 } } } }) } },
+      uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's9' }) } } },
+    } },
+    { name: 'retained catalog row during binding startup', services: {
+      sessions: { list: { getSnapshot: () => ({ byId: { s9: { id: 's9', retainedBy: { mainView: 2 } } } }) } },
+    } },
+  ])('resolves the session from ', async ({ services }) => {
     const directory = directoryFixture()
     const routed: string[] = []
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
-    const h = makeCtx(api, {
-      services: {
-        sessions: { list: { getSnapshot: () => ({ ids: [], byId: {}, phase: 'ready' }) } },
-        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's9' }) } } },
-        modelDirectories: {
-          directoryFor: (id: string) => { routed.push(id); return directory },
-        },
-      },
-    })
+    const h = makeCtx(api, { services: {
+      ...services,
+      modelDirectories: { directoryFor: (id: string) => { routed.push(id); return directory } },
+    } })
     try {
       buildComposerMenu()
       const { apply } = await import('../src/client/index.js')
       apply(h.ctx as unknown as Ctx)
       await waitFor(() => document.querySelector('[data-bre-slider="1"]') !== null)
       expect(routed).toContain('s9')
-    } finally {
-      h.disposeAll()
-    }
-  })
-
-  it('falls back to the main-view-retained row when neither `current` nor uiSession exists', async () => {
-    const directory = directoryFixture()
-    const routed: string[] = []
-    const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
-    const h = makeCtx(api, {
-      services: {
-        sessions: {
-          list: {
-            getSnapshot: () => ({
-              ids: ['s1'],
-              byId: { s1: { id: 's1', retainedBy: { mainView: 2 } } },
-              phase: 'ready',
-            }),
-          },
-        },
-        modelDirectories: {
-          directoryFor: (id: string) => { routed.push(id); return directory },
-        },
-      },
-    })
-    try {
-      buildComposerMenu()
-      const { apply } = await import('../src/client/index.js')
-      apply(h.ctx as unknown as Ctx)
-      await waitFor(() => document.querySelector('[data-bre-slider="1"]') !== null)
-      expect(routed).toContain('s1')
+      expect(routed).not.toContain('stale')
     } finally {
       h.disposeAll()
     }
@@ -714,7 +683,7 @@ describe('client apply()', () => {
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => directory },
       },
     })
@@ -766,7 +735,7 @@ describe('client apply()', () => {
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => directory },
       },
     })
@@ -831,7 +800,7 @@ describe('client apply()', () => {
     })))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => directory },
       },
     })
@@ -915,7 +884,7 @@ describe('client apply()', () => {
     const h = makeCtx(api, {
       services: {
         configForms: { get: () => ({ getSnapshot: () => staleScope }) },
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => directory },
       },
     })
@@ -980,7 +949,7 @@ describe('client apply()', () => {
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: current }) } } },
         modelDirectories: resolver,
       },
     })
@@ -1026,7 +995,7 @@ describe('client apply()', () => {
     const originalSelect = directory.select as unknown as { mock: { calls: unknown[][] } }
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => directory },
       },
     })
@@ -1083,7 +1052,7 @@ describe('client apply()', () => {
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => directory },
       },
     })
@@ -1107,7 +1076,7 @@ describe('client apply()', () => {
     const api = fakeApi(() => Promise.resolve(makeJoin(structuredClone(JOIN_FIXTURE))))
     const h = makeCtx(api, {
       services: {
-        sessions: { list: { getSnapshot: () => ({ current: 's1' }) } },
+        uiSession: { adapter: { current: { getSnapshot: () => ({ key: 's1' }) } } },
         modelDirectories: { directoryFor: () => directory },
       },
     })
