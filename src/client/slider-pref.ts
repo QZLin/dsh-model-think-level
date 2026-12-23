@@ -1,18 +1,5 @@
-/**
- * The reasoning-effort slider preference: a session-scoped localStorage-backed
- * enable flag, deliberately NOT settings.yaml (it is a UI preference, like the
- * upstream plugin's toggle it replaces). Defaults to enabled, but the initial
- * read migrates the UPSTREAM plugin's keys (dsh-reasoning-effort.enabled / the
- * @dsh-external legacy one) so a user who had switched the upstream slider off
- * does not suddenly get it back.
- *
- * @module dsh-model-think-level/client/slider-pref
- */
-
-/** localStorage key (own namespace; the upstream plugin's keys stay untouched). */
 export const SLIDER_PREF_KEY = 'dsh-model-think-level.slider.enabled'
 
-/** Upstream plugin keys, consulted as a one-time migration fallback. */
 const UPSTREAM_KEYS = ['dsh-reasoning-effort.enabled', '@dsh-external/dsh-reasoning-effort.enabled']
 
 let enabled = read()
@@ -35,7 +22,6 @@ function notify(): void {
   for (const listener of [...listeners]) listener()
 }
 
-/** Snapshot the current preference. */
 export function sliderEnabled(): boolean {
   return enabled
 }
@@ -52,7 +38,6 @@ export function setSliderEnabled(next: boolean): void {
   notify()
 }
 
-/** Apply a value incoming from another tab (no persist: the writer already stored it). */
 export function syncSliderEnabled(next: boolean): void {
   if (enabled === next) return
   enabled = next

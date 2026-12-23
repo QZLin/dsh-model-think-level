@@ -1,15 +1,10 @@
 /**
- * Per-session model directory resolution and the effort-memory wiretap ledger.
- *
- * Deliberately menu-INDEPENDENT: the directory is a per-session instance, and a
- * brand-new session's durable projection lands without going through `select`,
- * so the watcher is the only thing that can re-apply the remembered level to it
- * — it must be in place from the session's birth, not from the first time the
- * user opens the model menu (issue #4: every new session otherwise read as
- * Default until a manual pick). The caller therefore drives `ensure()` on every
+ * Deliberately menu-INDEPENDENT: the directory is a per-session instance, and a brand-new
+ * session's durable projection lands without going through `select`, so the watcher is the only
+ * thing that can re-apply the remembered level to it — it must be in place from the session's
+ * birth, not from the first time the user opens the model menu (issue #4: every new session
+ * otherwise read as Default until a manual pick). The caller therefore drives `ensure()` on every
  * mutation and scan; the per-session cache makes the hot path one snapshot read.
- *
- * @module dsh-model-think-level/client/injection/session-directory
  */
 
 import { wireEffortMemory } from '../effort-memory.js'
@@ -18,9 +13,6 @@ import type { ModelDirectoryLike } from '../types.js'
 // ---- Host faces (structural; see
 // ---- client/types.ts). ----
 
-/**
- * The DSH 0.3 session catalog, used during main-view binding startup.
- */
 export interface SessionsLike {
   list?: {
     getSnapshot(): {
@@ -29,15 +21,10 @@ export interface SessionsLike {
   }
 }
 
-/**
- * The `ui-session` service face: its scope adapter exposes the
- * main-view binding, whose `key` is the current session id.
- */
 export interface UiSessionLike {
   adapter?: { current?: { getSnapshot(): { key?: string } } }
 }
 
-/** The `modelDirectories` service face this needs. */
 interface ModelDirectoriesLike {
   directoryFor(sessionId: string): ModelDirectoryLike
 }
@@ -67,32 +54,20 @@ export function currentSessionId(
   return undefined
 }
 
-/** The context seats this probes, lazily (services mount after boot). */
 interface SliderContext {
   get?(name: string): unknown
 }
 
-/** What the tracker needs from its host. */
 export interface SessionDirectoryDeps {
-  /** The client root context, probed lazily for its service seats. */
   ctx: unknown
-  /** The configured-pick reader layering the effort chain (issue #4). */
   configuredEffort: (provider: string, model: string) => Promise<string | undefined>
 }
 
-/** The tracker's face. */
 export interface SessionDirectoryTracker {
-  /** Resolve (and wire) the current session's directory; undefined in the boot window. */
   ensure: () => ModelDirectoryLike | undefined
-  /** Restore every wrapped directory's original select; the fiber is going away. */
   dispose: () => void
 }
 
-/**
- * Build the session-directory tracker.
- * @param deps - the client context and the configured-pick reader.
- * @returns the tracker's {@link SessionDirectoryTracker} face.
- */
 export function createSessionDirectoryTracker(deps: SessionDirectoryDeps): SessionDirectoryTracker {
   let current: { sessionId: string; directory: ModelDirectoryLike } | undefined
   // One effort-memory wiretap per directory instance, with each original
@@ -107,14 +82,12 @@ export function createSessionDirectoryTracker(deps: SessionDirectoryDeps): Sessi
   const wiredDirectories = new Map<ModelDirectoryLike, WiredDirectory>()
 
   /**
-   * Release the wiretaps whose session scope is gone. The host resolver
-   * deletes a directory's entry when the session scope tears down, and its
-   * `directoryFor` then refuses that id (scope and binding are both gone --
-   * not the transient unmounted window, which happens before a wiretap can
-   * exist): re-resolving that id and comparing identities tells a dead
-   * wiretap from one whose session is merely not current. Runs on EVERY
-   * directory resolution, cache hits included -- the sweep must not depend
-   * on the current session changing.
+   * Release the wiretaps whose session scope is gone. The host resolver deletes a directory's
+   * entry when the session scope tears down, and its `directoryFor` then refuses that id (scope
+   * and binding are both gone -- not the transient unmounted window, which happens before a
+   * wiretap can exist): re-resolving that id and comparing identities tells a dead wiretap from
+   * one whose session is merely not current. Runs on EVERY directory resolution, cache hits
+   * included -- the sweep must not depend on the current session changing.
    */
   const sweepDeadWiretaps = (directories: ModelDirectoriesLike, liveDirectory: ModelDirectoryLike): void => {
     for (const [wired, entry] of wiredDirectories) {

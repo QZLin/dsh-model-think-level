@@ -1,96 +1,62 @@
 /**
- * Deferred request headers: the create-provider card's 高级配置 draft, held
- * until the provider it belongs to exists.
- *
- * The create card's 高级配置 pane edits a route the settings document does not
- * declare — the card's own 保存 is what declares it. So there is nothing this
- * plugin may write at the moment the user types: `writeProviderHeaders` refuses
- * a route no raw layer declares, and for a good reason (the write would leave a
- * stray profile carrying nothing but headers). The pane's draft therefore waits
- * here as an INTENT, and lands on the first scan that finds the route really
- * declared. That finding is also the proof the creation succeeded: it is the
- * card's own commit, never this plugin's, that puts the route in the document.
- *
- * The wait is bounded, and deliberately so. A pane's unmount cannot tell "the
- * create landed and the card closed" from "the user gave up", so an intent is
- * RELEASED at unmount rather than dropped, and a released intent whose route
- * never appears is retired after {@link RELEASE_GRACE_MS} — which is what keeps
- * an abandoned card's headers from being inherited by a later provider that
- * happens to take the same id.
- *
- * What decides whether the draft may be written is not the route appearing on its
- * own — a card whose id names a provider that ALREADY exists sees its route
- * declared from the first keystroke, and those headers are that provider's, not
- * this draft's. So each route carries a BASELINE: whether it was already declared
- * when this card's draft was staged. A route that was not, and now is, was
- * declared by the card (that is the only thing that could have declared it) and
- * the draft lands — on the very scan that reads it, whether or not the card has
- * closed yet. A route that already was gets nothing, exactly as before.
- *
- * Nothing is persisted. A reload discards a held intent exactly as it discards
- * the card's own unsaved fields, which is the contract the pane's copy states.
- *
- * @module dsh-model-think-level/client/injection/staged-headers
+ * The create card's 高级配置 pane edits a route the settings document does not declare — the card's
+ * own 保存 is what declares it. So there is nothing this plugin may write at the moment the user
+ * types: `writeProviderHeaders` refuses a route no raw layer declares, and for a good reason (the
+ * write would leave a stray profile carrying nothing but headers). The pane's draft therefore
+ * waits here as an INTENT, and lands on the first scan that finds the route really declared. That
+ * finding is also the proof the creation succeeded: it is the card's own commit, never this
+ * plugin's, that puts the route in the document. The wait is bounded, and deliberately so. A
+ * pane's unmount cannot tell "the create landed and the card closed" from "the user gave up", so
+ * an intent is RELEASED at unmount rather than dropped, and a released intent whose route never
+ * appears is retired after {@link RELEASE_GRACE_MS} — which is what keeps an abandoned card's
+ * headers from being inherited by a later provider that happens to take the same id.
  */
 
 import { describeNamespace, routeIsDeclared, writeProviderHeaders, type ProviderHeadersReply } from '../ops.js'
 import type { RemoteApi } from '../types.js'
 
 /**
- * How long a released intent keeps waiting for its route to appear.
- *
- * The window only has to cover the gap between the card's own 保存 landing and
- * the next scan reading it — a mutation schedules that scan within the debounce
- * window, so this is generous by two orders of magnitude. It is a window and not
- * a deadline: a draft whose route never appears is dropped, because after that
- * long the card it belonged to is not coming back.
+ * The window only has to cover the gap between the card's own 保存 landing and the next scan reading
+ * it — a mutation schedules that scan within the debounce window, so this is generous by two
+ * orders of magnitude. It is a window and not a deadline: a draft whose route never appears is
+ * dropped, because after that long the card it belonged to is not coming back.
  */
 export const RELEASE_GRACE_MS = 15_000
 
-/** One pane's held draft, keyed by the route it will be written to. */
 export interface StagedHeaderIntent {
-  /** The complete dict the pane holds — the same whole-dict value the editor's
-   * own Save writes, so the two commit paths cannot write different shapes. */
+  /**
+   * The complete dict the pane holds — the same whole-dict value the editor's own Save writes, so
+   * the two commit paths cannot write different shapes.
+   */
   headers: Record<string, string>
-  /** Whether this route was already declared when the draft was staged; see the
-   * module doc. Left undefined while that read is in flight — the drain cannot
-   * tell a typed id from a created one until it knows, so it waits. */
+  /**
+   * Whether this route was already declared when the draft was staged; see the module doc. Left
+   * undefined while that read is in flight — the drain cannot tell a typed id from a created one
+   * until it knows, so it waits.
+   */
   declaredBefore?: boolean
-  /** When the pane that staged this intent unmounted, if it has. */
   releasedAt?: number
-  /** Whether the drain has already said — once — that this route has no
-   * baseline, which is the one holding state that ends in silence. */
   noted?: boolean
 }
 
-/** The session's deferred-header ledger. */
 export interface StagedHeadersState {
-  /** Held drafts, by route. Readable so a test (and the console) can see what
-   * the session is still holding. */
   readonly intents: Map<string, StagedHeaderIntent>
-  /** What each route's baseline read found, kept for the session so a draft
-   * restaged after the drain retired its intent does not have to ask again. */
   readonly baseline: Map<string, boolean>
-  /** One drain at a time: an unmount's release-triggered flush and a scan's
-   * drain must not both walk the ledger and write the same route. */
+  /**
+   * One drain at a time: an unmount's release-triggered flush and a scan's drain must not both
+   * walk the ledger and write the same route.
+   */
   flushing: boolean
 }
 
-/** A fresh, empty ledger. */
 export function createStagedHeadersState(): StagedHeadersState {
   return { intents: new Map(), baseline: new Map(), flushing: false }
 }
 
 /**
- * Hold one pane's draft for a route that is not declared yet.
- *
- * An empty draft WITHDRAWS instead of staging: "no headers" is the same state
- * the route is already in (a card that creates a provider with no headers), so
- * staging it would only arm a write that changes nothing — and it would make the
- * pane's first, still-blank report look like an edit.
- * @param state - the session's ledger.
- * @param route - the route the pane's id field currently reads.
- * @param headers - the complete draft dict.
+ * An empty draft WITHDRAWS instead of staging: "no headers" is the same state the route is already
+ * in (a card that creates a provider with no headers), so staging it would only arm a write that
+ * changes nothing — and it would make the pane's first, still-blank report look like an edit.
  */
 export function stageRequestHeaders(
   state: StagedHeadersState,
@@ -115,16 +81,13 @@ export function stageRequestHeaders(
   known.headers = next
 }
 
-/** Drop the draft held for one route. */
 export function withdrawRequestHeaders(state: StagedHeadersState, route: string): void {
   state.intents.delete(route)
 }
 
 /**
- * Mark one route's draft as orphaned: the pane that staged it is gone and the
- * card's own 保存 has already been pressed or will never be.
- * @param state - the session's ledger.
- * @param route - the route the pane last read.
+ * Mark one route's draft as orphaned: the pane that staged it is gone and the card's own 保存 has
+ * already been pressed or will never be.
  */
 export function releaseRequestHeaders(state: StagedHeadersState, route: string): void {
   const known = state.intents.get(route)
@@ -132,18 +95,6 @@ export function releaseRequestHeaders(state: StagedHeadersState, route: string):
   known.releasedAt = Date.now()
 }
 
-/**
- * Record whether `route` was already declared when this card's draft was staged.
- *
- * The pane reads this off the settings document as soon as it has a route to ask
- * about, which is long before the card's own 保存 can declare anything — so the
- * answer tells the drain whether the declaration it later sees is this card's
- * doing or someone else's provider. Kept per session, so a draft restaged after
- * the drain retired its intent does not ask twice.
- * @param state - the session's ledger.
- * @param route - the route to record.
- * @param declared - whether the route was declared at that moment.
- */
 export function markRouteBaseline(state: StagedHeadersState, route: string, declared: boolean): void {
   if (route.length === 0) return
   state.baseline.set(route, declared)
@@ -151,27 +102,15 @@ export function markRouteBaseline(state: StagedHeadersState, route: string, decl
   if (known !== undefined) known.declaredBefore = declared
 }
 
-/**
- * Whether `route` still needs its baseline read, and has no draft to wait on.
- * @param state - the session's ledger.
- * @param route - the route the pane's id field currently reads.
- * @returns True when the pane should ask the settings document.
- */
 export function needsRouteBaseline(state: StagedHeadersState, route: string): boolean {
   return route.length > 0 && !state.baseline.has(route)
 }
 
 /**
- * Write every held draft whose route is now declared.
- *
- * Runs on the debounced scan, which is the only place that already does wire
- * work — the synchronous pass in the mutation microtask must stay wire-free.
- * @param state - the session's ledger.
- * @param api - the settings Remote.
- * @returns How many RELEASED drafts are still waiting for their route. The
- * caller keeps the scan coming while that is non-zero: the card's own 保存 may
- * declare the route after the card — and its pane — are gone, and by then no
- * further DOM mutation is left to trigger a scan.
+ * Runs on the debounced scan, which is the only place that already does wire work — the
+ * synchronous pass in the mutation microtask must stay wire-free. caller keeps the scan coming
+ * while that is non-zero: the card's own 保存 may declare the route after the card — and its pane —
+ * are gone, and by then no further DOM mutation is left to trigger a scan.
  */
 export async function flushStagedRequestHeaders(state: StagedHeadersState, api: RemoteApi): Promise<number> {
   if (state.flushing) return waitingCount(state)
@@ -255,11 +194,6 @@ export async function flushStagedRequestHeaders(state: StagedHeadersState, api: 
   return waitingCount(state)
 }
 
-/**
- * How many held drafts are released and therefore need the scan to keep coming.
- * @param state - the session's ledger.
- * @returns The number of intents whose pane is already gone.
- */
 function waitingCount(state: StagedHeadersState): number {
   let waiting = 0
   for (const intent of state.intents.values()) {

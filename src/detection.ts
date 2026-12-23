@@ -1,48 +1,35 @@
 /**
- * Endpoint reasoning/modality-signal detection over a provider's RAW /models
- * listing.
- *
- * The sanctioned `llm.discoverModels` wire call strips capability signals
- * host-side, so the host half proxies the raw listing through a same-origin
- * route; this module is the pure half both ends share. Detection approach
- * follows the format survey proven by dsh-reasoning-efforts (MIT): listings
- * disclose capabilities under several field conventions, and "no signal"
- * must stay distinct from "explicitly unsupported" -- for modalities just as
- * for reasoning.
- *
- * @module dsh-model-think-level/detection
+ * The sanctioned `llm.discoverModels` wire call strips capability signals host-side, so the host
+ * half proxies the raw listing through a same-origin route; this module is the pure half both ends
+ * share. Detection approach follows the format survey proven by dsh-reasoning-efforts (MIT):
+ * listings disclose capabilities under several field conventions, and "no signal" must stay
+ * distinct from "explicitly unsupported" -- for modalities just as for reasoning.
  */
 
-/** One raw /models listing entry: pass through unknown fields untouched. */
 export type RawModelEntry = Record<string, unknown>
 
-/** Tri-state endpoint signal: true reasons, false explicitly does not, 'unknown' = the listing never said. */
+/**
+ * Tri-state endpoint signal: true reasons, false explicitly does not, 'unknown' = the listing
+ * never said.
+ */
 export type EndpointReasoning = boolean | 'unknown'
 
 /**
- * What the endpoint disclosed about one model. Every part is independent and
- * may be absent: an absent part means the listing never spoke about it (or
- * the probe never ran) -- silence is not refusal.
+ * What the endpoint disclosed about one model. Every part is independent and may be absent: an
+ * absent part means the listing never spoke about it (or the probe never ran) -- silence is not
+ * refusal.
  */
 export interface EndpointSignal {
   reasoning: EndpointReasoning
-  /** The listing field that produced the reasoning signal, null when none did. */
   source: string | null
-  /**
-   * The listing's input-modality disclosure, lowercased, when it named a
-   * field we recognize. Members outside the harness's image/text world
-   * (audio, video, pdf/file) are passed through verbatim -- the knowledge
-   * layer owns the intersection with the core vocabulary.
-   */
   input?: readonly string[]
   /**
-   * The listing's output-modality disclosure, lowercased, when it named one
-   * (OpenRouter's `architecture.output_modalities` and its flattened copies).
-   * This is the disclosure that answers "is this an image generator": a model
-   * whose listing outputs images and not text cannot serve a chat turn.
+   * The listing's output-modality disclosure, lowercased, when it named one (OpenRouter's
+   * `architecture.output_modalities` and its flattened copies). This is the disclosure that
+   * answers "is this an image generator": a model whose listing outputs images and not text cannot
+   * serve a chat turn.
    */
   output?: readonly string[]
-  /** Context length the listing disclosed, when it carries one. */
   contextLength?: number
 }
 
@@ -51,7 +38,6 @@ import { isRecord } from './shared.js'
 const hasBoolean = (entry: Record<string, unknown>, key: string): boolean =>
   typeof entry[key] === 'boolean'
 
-/** Find the raw listing entry for one model id. */
 export function findListingEntry(
   listing: unknown,
   modelId: string,
@@ -64,16 +50,8 @@ export function findListingEntry(
 }
 
 /**
- * Read one listing entry's REASONING signal. Field conventions covered:
- *   - `supported_features: [..., "reasoning"]`        (rich feature arrays)
- *   - `supported_parameters: [..., "reasoning" | "include_reasoning" |
- *      "reasoning_effort"]`                           (OpenRouter-style)
- *   - `supports_reasoning` / `supportsReasoning`      (boolean flags)
- *   - `can_reason` / `reasoning`                      (boolean flags)
- *   - top-level `reasoning_effort` / `supports_reasoning_effort`
- *
- * A bare `{id, object, owned_by}` listing yields 'unknown' -- that is NOT
- * "unsupported": the endpoint simply never said.
+ * A bare `{id, object, owned_by}` listing yields 'unknown' -- that is NOT "unsupported": the
+ * endpoint simply never said.
  */
 export function analyzeListingEntry(entry: unknown): EndpointSignal {
   if (!isRecord(entry)) return { reasoning: 'unknown', source: null }
@@ -173,22 +151,8 @@ export function analyzeListingEntry(entry: unknown): EndpointSignal {
 }
 
 /**
- * Read one listing entry's MODALITY + CAPACITY disclosures. Field conventions
- * covered:
- *   - `architecture.input_modalities: ["text","image",...]` (OpenRouter and
- *     every aggregator that mirrors it)
- *   - top-level `input_modalities: [...]`                     (flattened copies)
- *   - `modalities: { input: [...] }`                          (models.dev style)
- *   - `architecture.output_modalities` / `output_modalities` /
- *     `modalities.output`                                     (generation kind)
- *   - `supported_features: [..., "vision"]` /
- *     `capabilities: [..., "vision"]`                         (feature arrays)
- *   - `supports_vision` / `supportsVision` /
- *     `supports_images` / `supportsImages`                    (boolean flags)
- *   - `context_length` / `top_provider.context_length`        (OpenRouter capacity)
- *
- * Absence stays absent: a listing that names no recognized field yields no
- * `input` part at all -- never an implicit "text only".
+ * Absence stays absent: a listing that names no recognized field yields no `input` part at all --
+ * never an implicit "text only".
  */
 function signalParts(entry: Record<string, unknown>): Pick<EndpointSignal, 'input' | 'output' | 'contextLength'> {
   const parts: { input?: readonly string[]; output?: readonly string[]; contextLength?: number } = {}
@@ -290,10 +254,6 @@ function signalParts(entry: Record<string, unknown>): Pick<EndpointSignal, 'inpu
   return parts
 }
 
-/**
- * Detect one model's endpoint signal from a raw listing.
- * @returns the signal, plus whether the model appeared in the listing at all.
- */
 export function detectModelSignal(
   listing: unknown,
   modelId: string,

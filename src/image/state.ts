@@ -1,8 +1,8 @@
 /**
- * Live image configuration. Model membership and connection facts come only
- * from an active llm-pi-ai settings descriptor. image.json stores preferences
- * and connection-scoped observations, never an executable model catalogue.
- * Reads have no writes, subscriptions, boot order or cache invalidation needs.
+ * Live image configuration. Model membership and connection facts come only from an active
+ * llm-pi-ai settings descriptor. image.json stores preferences and connection-scoped observations,
+ * never an executable model catalogue. Reads have no writes, subscriptions, boot order or cache
+ * invalidation needs.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -22,7 +22,6 @@ import {
 } from './config.js'
 
 export interface ImageObservation {
-  /** Hash of the connection that produced this observation; contains no URL or key. */
   readonly source: string
   readonly endpoint: ImageModel['endpoint']
   readonly lastGoodParams: ImageParams | null
@@ -105,7 +104,6 @@ interface PreferenceRead {
   readonly legacyText?: string
 }
 
-/** One source adapter for every consumer; an operation captures one read(). */
 export class ImageConfiguration {
   private readonly file: string
   private readonly now: () => Date

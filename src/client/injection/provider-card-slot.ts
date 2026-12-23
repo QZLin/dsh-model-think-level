@@ -1,26 +1,3 @@
-/**
- * The provider-card slot registration: the seat the request-header editor
- * (issue #12) renders in.
- *
- * `settings.models.provider-card` is a KEYED slot declared by the official
- * Models section, dispatched on each card's owning settings namespace
- * (`ProviderDirectoryEntry.settingsNs`). Registering under `llm-pi-ai` is
- * therefore all it takes to receive every card of this adapter family — the
- * shipped routes, the ones the user adds, and the hand-declared ones alike —
- * without a DOM anchor, a mutation observer, or a label to match on.
- *
- * The ROUTE is not a registration-time fact: the section passes each occurrence
- * its directory row as owner props, so the route arrives on the component at
- * render time and one registration serves every card.
- *
- * The mount also hosts the editor's tab bar ({@link EditorTabBar}) and is the
- * element the editor-tabs pass resolves its card from, so the plugin's own
- * subtree is what carries both the takeover's control and the state the
- * stylesheet reveals the section on.
- *
- * @module dsh-model-think-level/client/injection/provider-card-slot
- */
-
 import { createElement, useCallback, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
@@ -30,21 +7,18 @@ import { EditorTabBar } from './editor-tab-bar.js'
 import { editorCardOf } from './editor-tabs.js'
 import type { ClientContext, RemoteApi, SlotRegistrarFace } from '../types.js'
 
-/** The keyed-slot key this plugin occupies: the adapter family it extends. */
 const SLOT = 'settings.models.provider-card'
 
 /**
- * The occurrence props the official Models section hands one provider-card
- * extension (its own `ProviderCardExtrasOwnerProps`). Declared structurally for
- * the same reason as {@link SlotRegistrarFace}: the plugin pins only what it
- * reads, so a field the section adds cannot break activation.
+ * The occurrence props the official Models section hands one provider-card extension (its own
+ * `ProviderCardExtrasOwnerProps`). Declared structurally for the same reason as {@link
+ * SlotRegistrarFace}: the plugin pins only what it reads, so a field the section adds cannot break
+ * activation.
  */
 interface ProviderCardOccurrence {
-  /** The card's directory row; `provider` is the settings route key. */
   provider?: { provider?: string }
 }
 
-/** Props the occurrence component receives: the section's share plus ours. */
 export type ProviderCardSlotProps = ProviderCardOccurrence & {
   api: RemoteApi
   t: Translate
@@ -52,23 +26,12 @@ export type ProviderCardSlotProps = ProviderCardOccurrence & {
 }
 
 /**
- * Press the official editor's own dismiss button for this card.
- *
- * The two sibling panes (供应商配置 / 模型配置) end an edit with the official
- * footer's `取消`, whose handler calls `onClose(false)` and closes the whole
- * editor. The takeover keeps that footer mounted but hides it on the 高级配置
- * pane (`[data-bre-editor-body]`), so the only way this pane's 取消 can mean the
- * same thing is to press that very button: its React handler is the one piece
- * of card state no plugin can reach directly.
- *
- * The resolver mirrors the tiers `models-page-editor`'s `actionsOf` walks over
- * the same row (kept local on purpose: that one also carries the HostLabels copy
- * matching, and it backs the write fence): the row is the `editorActions`
- * container, the dismiss button is the `secondaryButton` inside it, and — were
- * a future build to drop the CSS-module class — the second-to-last button,
- * because the official footer puts the commit LAST. Unresolved or disabled means
- * no press: the caller has already reset its draft.
- * @param card - the card row the editor is mounted in, or null.
+ * The resolver mirrors the tiers `models-page-editor`'s `actionsOf` walks over the same row (kept
+ * local on purpose: that one also carries the HostLabels copy matching, and it backs the write
+ * fence): the row is the `editorActions` container, the dismiss button is the `secondaryButton`
+ * inside it, and — were a future build to drop the CSS-module class — the second-to-last button,
+ * because the official footer puts the commit LAST. Unresolved or disabled means no press: the
+ * caller has already reset its draft.
  */
 function dismissCard(card: HTMLElement | null): void {
   if (card === null) return
@@ -81,12 +44,6 @@ function dismissCard(card: HTMLElement | null): void {
   dismiss.click()
 }
 
-/**
- * The occurrence component: resolve this card's route, render the editor with
- * its tab bar, and publish the card's open/closed state so the section reveals
- * itself with the official editor. Exported for its own tests (the registration
- * below is the production path).
- */
 export function ProviderCardSlot({ provider, api, t }: ProviderCardSlotProps): ReactNode {
   const host = useRef<HTMLDivElement | null>(null)
   const route = provider?.provider
@@ -172,13 +129,6 @@ export function ProviderCardSlot({ provider, api, t }: ProviderCardSlotProps): R
   )
 }
 
-/**
- * Take the provider-card seat.
- * @param ctx - client root context (its `slots` service registers the seat).
- * @param api - the settings Remote the editor reads and writes through.
- * @param t - the plugin's locale-bound translator.
- * @returns the seat's disposer, or a no-op when the seat is unavailable.
- */
 export function registerProviderCardSlot(ctx: ClientContext, api: RemoteApi, t: Translate): () => void {
   const host = ctx as unknown as { slots?: SlotRegistrarFace }
   // `inject` is the seam the official registrar binds to the calling scope;

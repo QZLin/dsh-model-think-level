@@ -1,26 +1,14 @@
 /**
- * The provider-card request-header editor (issue #12, MVP-1) — the fetch-layer
- * `user-agent` takeover is its MVP-2 half, rendered in the same section because
- * to the user they are one thing: "what this route sends".
- *
- * Mounted through the OFFICIAL seat, `settings.models.provider-card`, which the
- * Models section dispatches per provider card. That is a sanctioned extension
- * point, so unlike the per-model effort editor this component needs no DOM
- * injection, no mutation observer and no anchor labels.
- *
- * Write discipline: the draft is a whole dict and only the explicit Save writes
- * it, so an edit can never race a stale snapshot of the same card the way
- * per-keystroke writes would — and Cancel/Reload behaves like the official
- * card's own fields. The headers land through `llm-pi-ai.providers.<route>.headers`,
- * the one channel the adapter actually sends.
- *
- * Deferred mode (`deferred`) is this same section rendered where there is no
- * route to write TO yet — the create-provider card's 高级配置 pane, whose route
- * the card's own 保存 declares. There the draft is reported instead of written,
- * and the whole-dict discipline is what makes the two commit seams the same
- * write: see {@link DeferredHeaders}.
- *
- * @module dsh-model-think-level/HeadersEditor
+ * The provider-card request-header editor (issue #12, MVP-1) — the fetch-layer `user-agent`
+ * takeover is its MVP-2 half, rendered in the same section because to the user they are one thing:
+ * "what this route sends". Write discipline: the draft is a whole dict and only the explicit Save
+ * writes it, so an edit can never race a stale snapshot of the same card the way per-keystroke
+ * writes would — and Cancel/Reload behaves like the official card's own fields. The headers land
+ * through `llm-pi-ai.providers.<route>.headers`, the one channel the adapter actually sends.
+ * Deferred mode (`deferred`) is this same section rendered where there is no route to write TO yet
+ * — the create-provider card's 高级配置 pane, whose route the card's own 保存 declares. There the draft
+ * is reported instead of written, and the whole-dict discipline is what makes the two commit seams
+ * the same write: see {@link DeferredHeaders}.
  */
 
 import { useEffect, useId, useRef, useState } from 'react'
@@ -32,9 +20,8 @@ import { describeNamespace, providerHeadersOf, writeProviderHeaders, type Provid
 import type { RemoteApi } from './types.js'
 
 /**
- * Offered client identities, most useful first. These are the shapes relays
- * that police the `user-agent` look for; every one is a preset, never a filter
- * — the field stays free text.
+ * Offered client identities, most useful first. These are the shapes relays that police the
+ * `user-agent` look for; every one is a preset, never a filter — the field stays free text.
  */
 const USER_AGENT_PRESETS: readonly string[] = [
   'claude-cli/2.1.161 (external, cli)',
@@ -42,19 +29,12 @@ const USER_AGENT_PRESETS: readonly string[] = [
   'Kilo-Code/1.0',
 ]
 
-/** The fixed fetch-layer report the host route serves. */
 export interface HeaderEnvironment {
-  /** Whether the fetch-layer takeover is enabled in this deployment. */
   enabled: boolean
-  /** Whether the plugin's wrapper currently owns the global fetch. */
   installed: boolean
-  /** Routes whose configured request headers are sent. */
   overrides: { origin: string; route: string; headers: Record<string, string>; userAgent?: string }[]
-  /** Origins two routes claim with different User-Agent values. */
   conflicts: { origin: string; routes: string[]; values: string[] }[]
-  /** Same-origin differences for any configured header. */
   headerConflicts?: { origin: string; header: string; routes: string[]; values: string[] }[]
-  /** What was found of the plugins rewriting the same surface. */
   environment: {
     adapter: 'patched' | 'stock' | 'unknown'
     siblings: { name: string; path: string }[]
@@ -63,95 +43,53 @@ export interface HeaderEnvironment {
 }
 
 /**
- * Deferred mode: how a pane that has no route yet reports its draft.
- *
- * The create-provider card's 高级配置 pane edits an id the settings document
- * does not declare — the card's own 保存 is what declares it — so that pane has
- * nothing to write and no button to press. It hands the editor this instead:
- * every change to the draft goes out as the complete dict its Save would write,
- * and a Cancel reports that the draft is gone. Same component, same whole-dict
+ * The create-provider card's 高级配置 pane edits an id the settings document does not declare — the
+ * card's own 保存 is what declares it — so that pane has nothing to write and no button to press. It
+ * hands the editor this instead: every change to the draft goes out as the complete dict its Save
+ * would write, and a Cancel reports that the draft is gone. Same component, same whole-dict
  * discipline; only the commit seam changes, from a write to a report.
  */
 export interface DeferredHeaders {
-  /** Every change to the draft, as the dict the editor's Save would write. */
   onDraft: (headers: Record<string, string>) => void
   /** The user cleared the draft: whatever was staged for it must go. */
   onCancel: () => void
 }
 
-/** Props of {@link HeadersEditor}. */
 export interface HeadersEditorProps {
-  /** The provider route this card edits. */
   route: string
-  /** The write seam. */
   api: RemoteApi
-  /** Localized copy. */
   t: (key: string, params?: Record<string, string | number>) => string
   /**
-   * Close the whole provider card, as the official footer's `取消` does.
-   *
-   * Only the mount that owns the card's DOM can press that button, so the
-   * editor takes the action as a prop instead of reaching for the DOM itself
-   * (this component needs no injection pass — see the module doc). Called by
-   * {@link cancel} in pane mode only; omitted, cancel stays a draft reset.
+   * Only the mount that owns the card's DOM can press that button, so the editor takes the action
+   * as a prop instead of reaching for the DOM itself (this component needs no injection pass — see
+   * the module doc). Called by {@link cancel} in pane mode only; omitted, cancel stays a draft
+   * reset.
    */
   onDismiss?: () => void
-  /**
-   * Deferred mode: report the draft instead of writing it.
-   *
-   * Set by the create-provider card's pane, whose route does not exist yet. The
-   * editor then edits in place — no disclosure, no Edit step — and has no Save
-   * of its own: its copy states that the draft lands with the card's own 保存,
-   * which is the write that declares the route the draft is addressed to.
-   */
+  /** Deferred mode: report the draft instead of writing it. */
   deferred?: DeferredHeaders
   /**
-   * Further sections of this pane, rendered above the commit row.
-   *
-   * The pane is the route's whole advanced configuration, not just headers:
-   * these render after the header table, inside the same section container, so
-   * the pane keeps ONE commit row and that row sits under every section. A
-   * sibling section rendered outside would need a commit row of its own, and
-   * two rows would make the pane read as two forms.
+   * The pane is the route's whole advanced configuration, not just headers: these render after the
+   * header table, inside the same section container, so the pane keeps ONE commit row and that row
+   * sits under every section. A sibling section rendered outside would need a commit row of its
+   * own, and two rows would make the pane read as two forms.
    */
   extras?: ReactNode
-  /**
-   * Commit the extras' draft as part of this pane's Save.
-   *
-   * Runs after the header write, before the card is dismissed. Rejecting keeps
-   * the pane open and reports an error: a dismissal over a write that did not
-   * happen would present the old state as the saved one.
-   */
   onCommitExtras?: () => Promise<void>
-  /** Drop the extras' draft (this pane's 取消). */
   onResetExtras?: () => void
 }
 
-/** One editable header row; a stable `id` keeps React keys off the name. */
 interface DraftRow {
   id: number
   name: string
   value: string
 }
 
-/** A draft as the editor holds it: every configured header is one row. */
 interface Draft {
   rows: DraftRow[]
-  /** Legacy input accepted by headersFromDraft callers; the UI no longer uses it. */
   userAgent?: string
 }
 
-/**
- * Build a draft from every stored header entry, including User-Agent.
- *
- * Row ids come from the caller's ONE counter, the same one `addRow` allocates
- * from: numbering the loaded rows locally (1, 2, …) handed the first added row
- * an id a loaded row already held, and every id-keyed operation — {@link patchRow},
- * {@link removeRow}, the React key — then hit two rows at once.
- * @param headers - the stored headers dict.
- * @param nextId - the editor's single row-id counter, advanced per row handed out.
- * @returns the draft.
- */
 function draftFrom(headers: Record<string, string> | undefined, nextId: { current: number }): Draft {
   const take = (): number => (nextId.current += 1)
   const rows = Object.entries(headers ?? {}).map(([name, value]) => ({ id: take(), name, value }))
@@ -162,7 +100,6 @@ function draftFrom(headers: Record<string, string> | undefined, nextId: { curren
   return { rows }
 }
 
-/** The headers dict a draft stores: blank names are dropped. */
 export function headersFromDraft(draft: Draft): Record<string, string> {
   const out: Record<string, string> = {}
   let hasUserAgent = false
@@ -179,16 +116,10 @@ export function headersFromDraft(draft: Draft): Record<string, string> {
 }
 
 /**
- * Whether a save would store exactly what is already stored.
- *
- * The section's save button commits the pane's other sections too, so it fires
- * on saves that never touch these headers. Telling those apart is what lets
- * {@link HeadersEditor} skip a settings write — and the full document rewrite,
- * revision fence and list reload behind it — instead of repeating it to store
- * the same values.
- * @param stored - the headers the route carries now.
- * @param next - the headers the draft would store.
- * @returns true when both hold the same names and the same values.
+ * The section's save button commits the pane's other sections too, so it fires on saves that never
+ * touch these headers. Telling those apart is what lets {@link HeadersEditor} skip a settings
+ * write — and the full document rewrite, revision fence and list reload behind it — instead of
+ * repeating it to store the same values.
  */
 export function sameHeaders(stored: Record<string, string> | undefined, next: Record<string, string>): boolean {
   const current = stored ?? {}
@@ -197,11 +128,6 @@ export function sameHeaders(stored: Record<string, string> | undefined, next: Re
   return keys.every((key) => Object.prototype.hasOwnProperty.call(next, key) && next[key] === current[key])
 }
 
-/**
- * Render the provider card's request-header section.
- * @param props - route identity, write seam, copy and the card dismiss seam.
- * @returns the section.
- */
 export function HeadersEditor({
   route,
   api,
@@ -216,7 +142,6 @@ export function HeadersEditor({
   const uaListId = useId()
   const [stored, setStored] = useState<Record<string, string> | undefined>(undefined)
   const [draft, setDraft] = useState<Draft>({ rows: [] })
-  /** Whether the section's details are disclosed. Collapsed on mount. */
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -224,19 +149,11 @@ export function HeadersEditor({
   const [readOnly, setReadOnly] = useState(false)
   const [message, setMessage] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | undefined>(undefined)
   const [environment, setEnvironment] = useState<HeaderEnvironment | undefined>(undefined)
-  /**
-   * Whether the tab takeover made this section a whole pane (`高级配置`).
-   *
-   * There is no disclosure control to click there: the pane holds this section
-   * and nothing else, so it renders expanded and drops the pill.
-   */
   const [tabbed, setTabbed] = useState(false)
   const nextRowId = useRef(0)
   const rootRef = useRef<HTMLDivElement | null>(null)
-  /** Whether the draft is reported rather than written ({@link DeferredHeaders}). */
   const isDeferred = deferred !== undefined
   const reportDraft = deferred?.onDraft
-  /** The route whose stored headers this mount has already seeded from. */
   const seededRoute = useRef<string | undefined>(undefined)
 
   // Seed the draft from the stored document. The slot hands the editor a route,
@@ -325,12 +242,9 @@ export function HeadersEditor({
   }
 
   /**
-   * Empty the draft down to one blank pair.
-   *
-   * The target is the DRAFT, never the stored document: in the fold the card's
-   * own Save still has to be pressed, and in deferred mode the blank draft is
-   * what the card will commit. Clearing therefore reads exactly like removing
-   * the rows by hand, without a wire call.
+   * The target is the DRAFT, never the stored document: in the fold the card's own Save still has
+   * to be pressed, and in deferred mode the blank draft is what the card will commit. Clearing
+   * therefore reads exactly like removing the rows by hand, without a wire call.
    */
   const clearAll = (): void => {
     setDraft({ rows: [{ id: nextRowId.current += 1, name: '', value: '' }] })
@@ -452,13 +366,10 @@ export function HeadersEditor({
   // reason and one more: there is no fold to open and no Save to press, because
   // the draft commit belongs to the card the pane sits on.
   const inline = tabbed || isDeferred
-  /** Named rows in the mode on screen: blank pairs are input slots, not entries. */
   const count = editing || inline
     ? draft.rows.filter(row => row.name.trim().length > 0).length
     : rows.length
-  /** Whether the draft holds anything "Clear all" could take away. */
   const hasRows = draft.rows.some(row => row.name.trim().length > 0 || row.value.length > 0)
-  /** Whether the body renders at all: the fold's own disclosure, or a pane. */
   const expanded = open || editing || inline
 
   return (

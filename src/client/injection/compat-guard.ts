@@ -1,18 +1,11 @@
 /**
- * The compat guard: the running repair for a wire protocol switched after
- * compat switches were written.
- *
- * Switching a route to `openai-responses` (or `anthropic-messages`) leaves the
- * old openai-completions switches -- `supportsReasoningEffort` and friends --
- * stored on its models, and the kernel then refuses every model that still
- * carries one ("sets compat ..., but its api is ..., which does not take it"):
- * the route serves nothing until the keys are gone. The host heals what it
- * finds at boot; everything a session changes afterwards is healed HERE, on
- * the idle pass -- the only moment no official card is holding a revision
- * baseline a write would invalidate (issue #7, the same rule the running
- * auto-fill complement follows).
- *
- * @module dsh-model-think-level/client/injection/compat-guard
+ * Switching a route to `openai-responses` (or `anthropic-messages`) leaves the old
+ * openai-completions switches -- `supportsReasoningEffort` and friends -- stored on its models,
+ * and the kernel then refuses every model that still carries one ("sets compat ..., but its api is
+ * ..., which does not take it"): the route serves nothing until the keys are gone. The host heals
+ * what it finds at boot; everything a session changes afterwards is healed HERE, on the idle pass
+ * -- the only moment no official card is holding a revision baseline a write would invalidate
+ * (issue #7, the same rule the running auto-fill complement follows).
  */
 
 import { buildCompatCleanupPatch } from '../../autofill.js'
@@ -20,30 +13,20 @@ import { PI_AI_NS } from '../../constants.js'
 import { describeNamespace, userProvidersOf } from '../ops.js'
 import type { RemoteApi, SettingsJoin, SettingsPathOpView } from '../types.js'
 
-/** What the guard needs from its host. */
 export interface CompatGuardDeps {
-  /** The settings remote. */
   api: RemoteApi
 }
 
-/** The guard's face. */
 export interface CompatGuard {
-  /** Run the guard; fire-and-forget on the injector's idle pass. */
   run: (join?: SettingsJoin) => void
 }
 
-/**
- * Build the guard.
- * @param deps - the settings remote.
- * @returns the guard's {@link CompatGuard} face.
- */
 export function createCompatGuard(deps: CompatGuardDeps): CompatGuard {
   /**
-   * Sweep the user layer for protocol-incompatible compat and write the
-   * cleanup patch. Nothing is dirty is the common case, and a dirty sweep is
-   * rare (right after a protocol switch), so the pass spends one mirrored
-   * read -- the snapshot the idle flush already took -- and writes only when
-   * it must.
+   * Sweep the user layer for protocol-incompatible compat and write the cleanup patch. Nothing is
+   * dirty is the common case, and a dirty sweep is rare (right after a protocol switch), so the
+   * pass spends one mirrored read -- the snapshot the idle flush already took -- and writes only
+   * when it must.
    */
   const runCleanup = async (seeded?: SettingsJoin): Promise<void> => {
     // Snapshot first, wire read for the write -- the same fencing the idle

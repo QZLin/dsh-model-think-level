@@ -1,4 +1,3 @@
-/** Build the client bundle in the module-loader shape the DSH Web shell serves. */
 import { build } from 'esbuild'
 import { readFile } from 'node:fs/promises'
 

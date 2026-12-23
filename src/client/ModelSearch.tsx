@@ -1,60 +1,38 @@
 /**
- * Real-time search filter for the composer model selection panel.
- *
- * Injected above the official provider-group list while the drilled-in model
- * pane is open (`section[role="group"]` present). Filters the official option
- * buttons and provider groups via zero-dependency DOM visibility toggles
- * without mutating the underlying ModelDirectory store, and never touches the
- * official card's own sizing or scrolling.
- *
- * @module dsh-model-think-level/client/ModelSearch
+ * Injected above the official provider-group list while the drilled-in model pane is open
+ * (`section[role="group"]` present). Filters the official option buttons and provider groups via
+ * zero-dependency DOM visibility toggles without mutating the underlying ModelDirectory store, and
+ * never touches the official card's own sizing or scrolling.
  */
 
 import { createElement, useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 
-/** Props of {@link ModelSearch}. */
 export interface ModelSearchProps {
-  /** The official menu element containing group sections and model options. */
   menu: HTMLElement
-  /** Localized copy translator. */
   t: (key: string, params?: Record<string, string | number>) => string
 }
 
-/** The official provider-group sections: also the model pane's own marker. */
 const GROUP_SELECTOR = 'section[role="group"]'
 
-/** The official option buttons (model rows AND effort rows share this role). */
 const OPTION_SELECTOR = 'button[role="menuitemradio"]'
 
 /**
- * Whether the menu currently shows the drilled-in model list.
- *
- * Deliberately structural: the official effort pane renders
- * `button[role="menuitemradio"]` too (ModelSelect.tsx:464) and would match a
- * role-based probe, while only the model pane renders provider groups. The
- * probe also avoids class names — the groups container's `groups` class is a
- * CSS-module hash (`Uc5hea_groups` in the official build), so a literal
- * `.groups` selector never matches.
+ * Deliberately structural: the official effort pane renders `button[role="menuitemradio"]` too
+ * (ModelSelect.tsx:464) and would match a role-based probe, while only the model pane renders
+ * provider groups. The probe also avoids class names — the groups container's `groups` class is a
+ * CSS-module hash (`Uc5hea_groups` in the official build), so a literal `.groups` selector never
+ * matches.
  */
 export function isModelPane(menu: HTMLElement): boolean {
   return menu.querySelector(GROUP_SELECTOR) !== null
 }
 
-/** The visible, enabled option buttons, in document order. */
 export function visibleOptions(menu: HTMLElement): HTMLButtonElement[] {
   return Array.from(menu.querySelectorAll<HTMLButtonElement>(OPTION_SELECTOR))
     .filter(btn => !btn.disabled && btn.style.display !== 'none')
 }
 
-/**
- * A provider group's heading text, read through the official aria contract
- * (`section[role="group"][aria-labelledby]`, ModelSelect.tsx:415-416).
- *
- * No structural fallback: "the first descendant carrying an id" would be the
- * first MODEL NAME whenever the heading is missing, which would then match
- * that group on any query containing it.
- */
 function groupNameOf(group: HTMLElement): string {
   const labelledBy = group.getAttribute('aria-labelledby')
   const heading = labelledBy === null ? null : group.ownerDocument.getElementById(labelledBy)
@@ -62,15 +40,9 @@ function groupNameOf(group: HTMLElement): string {
 }
 
 /**
- * Filter official model option buttons and provider groups by search query.
- *
- * `touched` records the inline `display` each node held BEFORE this filter
- * first changed it, so the restore pass puts back the node's own value instead
- * of blindly clearing an inline style the official menu may have set itself.
- * @param menu - the official menu element.
- * @param query - the raw search text; empty restores everything.
- * @param touched - carry-over map of the nodes this filter currently hides.
- * @returns number of visible model buttons across all groups.
+ * `touched` records the inline `display` each node held BEFORE this filter first changed it, so
+ * the restore pass puts back the node's own value instead of blindly clearing an inline style the
+ * official menu may have set itself.
  */
 export function filterMenuModels(
   menu: HTMLElement,
@@ -137,9 +109,6 @@ export function filterMenuModels(
   return totalVisible
 }
 
-/**
- * Search input and empty-state controller for the model menu.
- */
 export function ModelSearch({ menu, t }: ModelSearchProps): ReactNode {
   const [query, setQuery] = useState('')
   // No sentinel needed: an empty query can never show the empty state, so the

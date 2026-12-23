@@ -32,21 +32,18 @@ import {
   type ImageModel,
 } from './config.js'
 
-/** What a caller asks for. Everything but `prompt` is optional. */
 export interface GenerateRequest {
-  /** `"<route>/<modelId>"`, a bare modelId, or the label; default when omitted. */
   readonly model?: string
   readonly prompt: string
   /**
-   * Caller cancellation is propagated to cooperative dependencies and bounds
-   * local waiting even when they ignore it. Aborting HTTP is best effort: it
-   * cannot guarantee that a remote paid job or an already-started save stops.
+   * Caller cancellation is propagated to cooperative dependencies and bounds local waiting even
+   * when they ignore it. Aborting HTTP is best effort: it cannot guarantee that a remote paid job
+   * or an already-started save stops.
    */
   readonly signal?: AbortSignal
   readonly size?: string
   readonly quality?: string
   readonly n?: number
-  /** Local file paths; any non-empty list switches to the edits endpoint. */
   readonly referenceImages?: readonly string[]
   /**
    * Reference images as already-decoded bytes — the attachment-backed channel:
@@ -61,41 +58,32 @@ export interface GenerateRequest {
     readonly bytes: Uint8Array
   }[]
   /**
-   * Where to land the file: a path ending in `.png` is honored EXACTLY (an
-   * existing one gains a `-2` suffix — never overwritten), anything else is
-   * created as a directory and receives the slug-timestamp naming. Absent
-   * means the config's `outputDir`.
+   * Where to land the file: a path ending in `.png` is honored EXACTLY (an existing one gains a
+   * `-2` suffix — never overwritten), anything else is created as a directory and receives the
+   * slug-timestamp naming. Absent means the config's `outputDir`.
    */
   readonly outputPath?: string
 }
 
-/** One generated image: the b64 payload the wire returned + where it landed. */
 export interface GeneratedImage {
   readonly filePath: string
   readonly data: string
 }
 
-/** What a successful generation reports. */
 export interface GenerateResult {
   /**
-   * Every image the wire returned, in order, each already written to disk.
-   * The upstream is asked for `paramsUsed.n` images; a relay that answers
-   * fewer yields fewer entries — the result never invents one.
+   * Every image the wire returned, in order, each already written to disk. The upstream is asked
+   * for `paramsUsed.n` images; a relay that answers fewer yields fewer entries — the result never
+   * invents one.
    */
   readonly images: readonly GeneratedImage[]
   readonly mime: string
   readonly model: string
-  /** The prompt this run answered (the reply's markdown alt text derives from it). */
   readonly prompt: string
   readonly paramsUsed: { readonly size: string; readonly quality: string; readonly n: number }
-  /**
-   * What the fallback chain had to change, in order — the "回退说明" the reply
-   * text carries. Empty when the first attempt went through untouched.
-   */
   readonly revisions: readonly string[]
 }
 
-/** The classified failure `generateImage` throws (as `GenerateError`). */
 export type GenerateFailureKind = 'config' | 'auth' | 'permission' | 'endpoint' | 'param' | 'reference' | 'upstream' | 'timeout' | 'aborted'
 
 export class GenerateError extends Error {
@@ -109,7 +97,6 @@ export class GenerateError extends Error {
   }
 }
 
-/** The faces this core needs from its host. All injectable for tests. */
 export interface GenerateDeps {
   /** One operation's live snapshot, supplied by the host; never read a disk catalogue. */
   readonly config: () => ImageConfig
@@ -117,17 +104,12 @@ export interface GenerateDeps {
   readonly resolveKey: (ref: string, signal?: AbortSignal) => Promise<string | undefined>
   /** The fetch beneath any wrapper — the images call must not be re-intercepted. */
   readonly send: typeof globalThis.fetch
-  /** Base dir for relative `outputDir`s (defaults to the harness home). */
   readonly home?: () => string
-  /** Persist `lastGoodParams` after a successful fallback (host: config file). */
   readonly persistLastGood?: (modelId: string, params: ImageModel['lastGoodParams'], model: ImageModel) => void
-  /** Now, for file stamps (defaults to Date.now). */
   readonly now?: () => number
-  /** Per-call timeout override (ms). */
   readonly timeoutMs?: number
 }
 
-/** Error classification patterns: what the fallback chain may still fix. */
 const PARAM_ERROR_PATTERNS: readonly { readonly pattern: RegExp; readonly revision: string }[] = [
   { pattern: /response_format/i, revision: 'removed response_format' },
   { pattern: /output_format/i, revision: 'removed output_format' },
@@ -138,7 +120,6 @@ const PARAM_ERROR_PATTERNS: readonly { readonly pattern: RegExp; readonly revisi
 
 const QUALITY_LADDER: readonly string[] = ['high', 'medium', 'low']
 
-/** Strip the credential and other obvious secrets out of any error text. */
 function sanitize(text: string, key: string | undefined): string {
   let out = text
   if (key !== undefined && key.length >= 4) {
@@ -154,7 +135,6 @@ function sanitize(text: string, key: string | undefined): string {
   return out
 }
 
-/** Read under the call's deadline, cancelling even a non-cooperative body. */
 async function responseBytes(response: Response, deadline: ImageDeadline, limit = Infinity): Promise<Uint8Array> {
   deadline.check()
   const reader = response.body?.getReader()
@@ -193,7 +173,6 @@ async function boundedText(response: Response, deadline: ImageDeadline, limit = 
   }
 }
 
-/** The upstream JSON envelope of an error, flattened to one sentence. */
 function upstreamMessage(body: unknown): string | undefined {
   if (typeof body === 'object' && body !== null) {
     const record = body as Record<string, unknown>
@@ -208,10 +187,10 @@ function upstreamMessage(body: unknown): string | undefined {
 }
 
 /**
- * Classify one failed attempt. The 403 case is the user's actual incident: a
- * key restricted to a site's IMAGE endpoints must never read as "invalid key".
- * `text` arrives SANITIZED (the caller strips the credential before this sees
- * it) — every message built here flows into user-visible copy.
+ * Classify one failed attempt. The 403 case is the user's actual incident: a key restricted to a
+ * site's IMAGE endpoints must never read as "invalid key". `text` arrives SANITIZED (the caller
+ * strips the credential before this sees it) — every message built here flows into user-visible
+ * copy.
  */
 function classifyFailure(status: number, text: string): { kind: GenerateFailureKind; message: string } {
   if (status === 401 || /invalid[_\s-]?api[_\s-]?key/i.test(text) || /incorrect api key/i.test(text)) {
@@ -235,7 +214,6 @@ function classifyFailure(status: number, text: string): { kind: GenerateFailureK
   return { kind: 'upstream', message: text.trim().length > 0 ? text.trim().slice(0, 400) : `上游错误（${status}）` }
 }
 
-/** Whether this 4xx names a param the fallback chain can drop or downgrade. */
 function fallbackRevisionFor(status: number, bodyText: string): string | undefined {
   if (status < 400 || status >= 500) return undefined
   for (const { pattern, revision } of PARAM_ERROR_PATTERNS) {
@@ -244,7 +222,6 @@ function fallbackRevisionFor(status: number, bodyText: string): string | undefin
   return undefined
 }
 
-/** The multipart body of an /images/edits call, hand-built (zero deps). */
 export function buildMultipart(
   boundary: string,
   fields: Readonly<Record<string, string>>,
@@ -285,7 +262,6 @@ function mimeOfPath(path: string): string {
   return 'image/png'
 }
 
-/** Filesystem slug of a prompt: CJK kept, everything unsafe folded to `-`. */
 export function promptSlug(prompt: string): string {
   const slug = prompt
     .slice(0, 40)
@@ -296,7 +272,6 @@ export function promptSlug(prompt: string): string {
   return slug.length > 0 ? slug : 'image'
 }
 
-/** The output dir for one config: absolute when configured absolute, else under home. */
 function outputDirOf(deps: GenerateDeps, config: ImageConfig): string {
   const home = deps.home?.() ?? harnessHome()
   const dir = config.outputDir
@@ -315,10 +290,9 @@ function destinationOf(dir: string, slug: string, now: () => number): string {
 }
 
 /**
- * Where this run's file lands. An explicit `.png` path is honored exactly
- * (an existing one gains a numeric suffix — the never-overwrite rule);
- * anything else — an existing directory, a trailing separator, a non-png
- * name — is created as a directory and receives the slug-timestamp naming.
+ * Where this run's file lands. An explicit `.png` path is honored exactly (an existing one gains a
+ * numeric suffix — the never-overwrite rule); anything else — an existing directory, a trailing
+ * separator, a non-png name — is created as a directory and receives the slug-timestamp naming.
  */
 export function resolveDestination(
   requested: string | undefined,
@@ -349,7 +323,6 @@ export function resolveDestination(
   }
 }
 
-/** The b64 payloads of a successful images answer, in the order the wire returned them. */
 async function imagesOfAnswer(answer: unknown, send: typeof globalThis.fetch, deadline: ImageDeadline, key: string | undefined): Promise<string[]> {
   if (typeof answer !== 'object' || answer === null) throw new GenerateError('upstream', '上游返回了无法识别的应答结构')
   const data = (answer as Record<string, unknown>)['data']
@@ -391,18 +364,12 @@ async function imagesOfAnswer(answer: unknown, send: typeof globalThis.fetch, de
   return images
 }
 
-/** The core and native tool use identical cancellation/timeout classification. */
 export function createGenerateDeadline(timeoutMs: number, signal?: AbortSignal): ImageDeadline {
   return createImageDeadline(timeoutMs, signal, kind => new GenerateError(kind, kind === 'aborted'
     ? '生成已取消'
     : `生成超时（${timeoutMs}ms）——可在配置页调大超时`))
 }
 
-/**
- * Run one generation. Reads the config fresh, resolves the model per the
- * priority chain, merges params, calls the images endpoint (with one pass of
- * the param fallback chain), decodes and writes the file.
- */
 export async function generateImage(deps: GenerateDeps, request: GenerateRequest, sharedDeadline?: ImageDeadline): Promise<GenerateResult> {
   const config = deps.config()
   const deadline = sharedDeadline ?? createGenerateDeadline(deps.timeoutMs ?? config.defaults.timeoutMs, request.signal)

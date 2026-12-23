@@ -1,24 +1,3 @@
-/**
- * The create card's key-list seat: the official key field hands its input
- * over to the plugin, and the DRAFT key list renders inline directly under it.
- *
- * The mirror of the edit card's seat (`injection/key-manager`), with two
- * differences the create card forces. First, there is no route to key the
- * list by — the id is being typed, and the drafts wait in the session ledger
- * (`staged-keys`) for the route the card's own 保存 declares — so the list is
- * the draft pane (`create-keys-pane`), not the host-backed one. Second, the
- * official box mirrors the first enabled list key: the create card uses its
- * own draft for Fetch models and 保存. The ledger reuses that saved key and
- * stores the rest of the list once the route is declared.
- *
- * The field keeps the edit card's managed-field handover: `bre-key-managed`
- * stands the official input down (the list below says the same thing once per
- * key), the input stays in the DOM — the host's form still owns it — and
- * unmanaging the field brings the official box back.
- *
- * @module dsh-model-think-level/client/injection/create-key-seat
- */
-
 import { createElement } from 'react'
 import type { ReactNode } from 'react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
@@ -31,52 +10,29 @@ import { EffortBoundary, mountReact, unmountReact, type ForeignMount } from './m
 import type { DraftKeyStore, StagedKeysState } from './staged-keys.js'
 import type { RemoteApi } from '../types.js'
 
-/** The plugin's own element right after the field: the container of the list.
- * Marked so the pass and a test can tell it from any sibling the page owns. */
 const CREATE_KEYS_HOST_ATTR = 'data-bre-create-keys'
 
-/** The list's container class — the edit card's host class, so both cards'
- * lists read identically. */
 const KEY_HOST_CLASS = 'bre-keys-host'
 
-/** The official key input, marked by the reveal pass that dresses it. */
 const KEY_INPUT_ATTR = 'data-bre-key-input'
 
-/** The pane the field belongs to; the list mirrors it so a pane hides both. */
 const KEY_REGION_ATTR = 'data-bre-region'
 
-/** What a reconcile tells the field's key list. */
 export interface CreateKeySeatDeps {
-  /** Copy for the list and its failure boundary. */
   readonly t: Translate
-  /** The write seam, for the pane's route-baseline reads. */
   readonly api: RemoteApi
-  /** The official labels of the form's provider-id field, by locale. */
   readonly routeIdLabels: () => readonly string[]
-  /** The session's deferred-key ledger. */
   readonly staged: StagedKeysState
-  /** The plugin's locale-refresh seam, so the list's copy follows a language
-   * switch exactly as the seats the official slot mounts do. */
   readonly refreshed: (children: () => ReactNode) => ReactNode
 }
 
-/** One mounted list, as the field holding it remembers it. */
 interface FieldState {
-  /** The plugin's element after the field, holding the React root. */
   readonly host: HTMLDivElement
-  /** The React root mounted into {@link host}. */
   readonly mount: ForeignMount
 }
 
-/**
- * The lists this module mounted, keyed by the field holding them: a card
- * re-render replaces the field's React children (and with them the old host),
- * and looking the field up tells the next pass whether the list it mounted is
- * still there.
- */
 const FIELDS = new WeakMap<HTMLElement, FieldState>()
 
-/** The official key input of a field, or undefined when this is another field. */
 function keyInputOf(field: HTMLElement): HTMLInputElement | undefined {
   const marked = field.querySelector(`input[${KEY_INPUT_ATTR}]`)
   if (marked instanceof HTMLInputElement) return marked
@@ -86,7 +42,6 @@ function keyInputOf(field: HTMLElement): HTMLInputElement | undefined {
   return secret instanceof HTMLInputElement ? secret : undefined
 }
 
-/** The plugin's host after a field, or undefined when the field has none. */
 function hostOf(field: HTMLElement): HTMLDivElement | undefined {
   const known = FIELDS.get(field)?.host
   if (known !== undefined && known.isConnected) return known
@@ -94,13 +49,6 @@ function hostOf(field: HTMLElement): HTMLDivElement | undefined {
   return next instanceof HTMLDivElement && next.hasAttribute(CREATE_KEYS_HOST_ATTR) ? next : undefined
 }
 
-/**
- * Mount the draft key list into a field, replacing whatever this module
- * mounted there before. Idempotent: a field whose list is already up is left
- * exactly as it is (only its region mirror is re-asserted, so a tab pass that
- * tags the field after the fact brings the list into its pane too), and a
- * field with no key input is handed to {@link resetCreateKeySeat}.
- */
 export function enhanceCreateKeySeat(field: HTMLElement, deps: CreateKeySeatDeps): void {
   // A field that lives inside a list this module mounted is the plugin's own
   // rendering — the draft form's key box — and never the page's to adopt.
@@ -184,16 +132,11 @@ export function enhanceCreateKeySeat(field: HTMLElement, deps: CreateKeySeatDeps
   FIELDS.set(field, { host, mount })
 }
 
-/** Take one mounted list down and forget it; the state's host goes with it. */
 function drop(field: HTMLElement, state: FieldState): void {
   FIELDS.delete(field)
   unmountReact(state.mount)
 }
 
-/**
- * Drop the list of one field, leaving the official field exactly as the page
- * rendered it: the managed-field mark goes, and the official input comes back.
- */
 export function resetCreateKeySeat(field: HTMLElement): void {
   setClass(field, KEY_MANAGED_CLASS, false)
   const state = FIELDS.get(field)
@@ -202,7 +145,6 @@ export function resetCreateKeySeat(field: HTMLElement): void {
   hostOf(field)?.remove()
 }
 
-/** Drop every list this module mounted. */
 export function teardownCreateKeySeats(): void {
   for (const host of Array.from(document.querySelectorAll<HTMLElement>(`[${CREATE_KEYS_HOST_ATTR}]`))) {
     // A host sits directly after the field it was built for, so the field is

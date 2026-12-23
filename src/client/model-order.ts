@@ -1,32 +1,17 @@
 /**
- * The per-provider model-order preference: the sequence the user set by dragging
- * the model rows inside one provider's editor on the official Models page.
- *
- * One storage key holds every provider's sequence, keyed by the provider id the
- * provider rows already use (`data-bre-provider`, or the Edit button's route) —
- * the same id space as `provider-order.ts`, so a provider renamed in the
- * switcher keeps its models' order.
- *
- * localStorage, for the same reason the provider order is: this is a UI
- * ordering, not a wire setting. The official editor renders
- * `models.map((model, index) => <ModelRow position={index + 1} />)`, so the row
- * an index names is not something we can rewrite through the settings API (and
- * a reorder there would renumber every `aria-label` on the page). The rows are
- * placed with CSS `order` instead, and the composer switcher reads the same
- * sequences.
- *
- * @module dsh-model-think-level/client/model-order
+ * localStorage, for the same reason the provider order is: this is a UI ordering, not a wire
+ * setting. The official editor renders `models.map((model, index) => <ModelRow position={index +
+ * 1} />)`, so the row an index names is not something we can rewrite through the settings API (and
+ * a reorder there would renumber every `aria-label` on the page). The rows are placed with CSS
+ * `order` instead, and the composer switcher reads the same sequences.
  */
 
 import { mergeProviderOrder } from './provider-order.js'
 
-/** localStorage key (own namespace; the upstream plugin's keys stay untouched). */
 export const MODEL_ORDER_KEY = 'dsh-model-think-level.model-order'
 
-/** Every provider's stored sequence, by provider id. */
 export type ModelOrderMap = Readonly<Record<string, readonly string[]>>
 
-/** Parse a stored/announced payload into a usable map. */
 export function parseModelOrders(raw: string | null): ModelOrderMap {
   if (raw === null) return {}
   try {
@@ -46,7 +31,6 @@ export function parseModelOrders(raw: string | null): ModelOrderMap {
   }
 }
 
-/** Drop empty and repeated ids, keeping the first occurrence's position. */
 function dedupe(ids: readonly string[]): string[] {
   const seen = new Set<string>()
   const kept: string[] = []
@@ -86,11 +70,6 @@ function persist(): void {
   }
 }
 
-/**
- * Snapshot every stored sequence. The returned object identity is stable until
- * some provider's order changes, which is what makes it a legal
- * `useSyncExternalStore` snapshot for a component that shows one provider.
- */
 export function modelOrders(): ModelOrderMap {
   return orders
 }
@@ -103,7 +82,6 @@ export function modelOrderOf(provider: string): readonly string[] {
 /** A shared empty sequence, so a never-dragged provider returns a stable value. */
 const EMPTY: readonly string[] = []
 
-/** Save one provider's sequence (persisted immediately; a failed write keeps the session value). */
 export function setModelOrder(provider: string, next: readonly string[]): void {
   if (provider.length === 0) return
   const ids = dedupe(next)
@@ -119,18 +97,16 @@ export function setModelOrder(provider: string, next: readonly string[]): void {
   notify()
 }
 
-/** Apply a map incoming from another tab (no persist: the writer already stored it). */
 export function syncModelOrders(next: ModelOrderMap): void {
   orders = next
   notify()
 }
 
 /**
- * Replace the whole map with `next` AND persist it — the boot adoption of the
- * synced order document (`order-sync.ts`). Like `syncModelOrders` it is a
- * wholesale replace; unlike it, the map also lands in localStorage, because
- * the writer here is the file sync, not another tab's own persisting store.
- * Entries with no nameable model left are dropped, exactly as `parseModelOrders`
+ * Replace the whole map with `next` AND persist it — the boot adoption of the synced order
+ * document (`order-sync.ts`). Like `syncModelOrders` it is a wholesale replace; unlike it, the map
+ * also lands in localStorage, because the writer here is the file sync, not another tab's own
+ * persisting store. Entries with no nameable model left are dropped, exactly as `parseModelOrders`
  * drops them, so an adopted map is a parsed-map shape.
  */
 export function adoptModelOrders(next: ModelOrderMap): void {
@@ -145,7 +121,6 @@ export function adoptModelOrders(next: ModelOrderMap): void {
   notify()
 }
 
-/** Subscribe to order changes; returns the disposer. */
 export function subscribeModelOrders(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
@@ -160,7 +135,6 @@ export function orderModels(ids: readonly string[], preferred: readonly string[]
   return mergeProviderOrder(ids, preferred)
 }
 
-/** The effective order of a provider's `ids`: the dragged sequence where it applies. */
 export function resolveModelOrder(provider: string, ids: readonly string[]): readonly string[] {
   return mergeProviderOrder(ids, modelOrderOf(provider))
 }

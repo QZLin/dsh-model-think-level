@@ -1,12 +1,9 @@
 /**
- * Build the host half as a bundled ESM: the plugin's own modules (knowledge)
- * are inlined, while harness packages stay external — the profile composer
- * supplies them, so the bundle never pins a harness version.
- *
- * `@earendil-works/*` is the pi-ai runtime the profile already installs; the
- * per-key protocol switch imports its protocol modules on demand, so they must
- * stay external too — bundling a second copy would double the SDK payload and
- * split its module-level state.
+ * Build the host half as a bundled ESM: the plugin's own modules (knowledge) are inlined, while
+ * harness packages stay external — the profile composer supplies them, so the bundle never pins a
+ * harness version. `@earendil-works/*` is the pi-ai runtime the profile already installs; the
+ * per-key protocol switch imports its protocol modules on demand, so they must stay external too —
+ * bundling a second copy would double the SDK payload and split its module-level state.
  */
 import { build } from 'esbuild'
 await build({

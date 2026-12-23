@@ -14,7 +14,6 @@ type QueueRegistry = typeof globalThis & {
 const registry = globalThis as QueueRegistry
 const queues = registry[KEY_MUTATION_QUEUES] ??= new Map<string, Promise<void>>()
 
-/** Acquire one index's mutation turn; release in finally, even on failures. */
 export async function acquireKeyMutation(file: string = keyIndexFilePath()): Promise<() => void> {
   const absolute = resolve(file)
   const key = process.platform === 'win32' ? absolute.toLowerCase() : absolute

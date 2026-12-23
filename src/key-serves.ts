@@ -27,39 +27,26 @@ import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from '
 import { dirname, join } from 'node:path'
 import { harnessHome } from './key-index.js'
 
-/** What one key's last successful listing advertised. */
 export interface KeyServesEntry {
-  /** Model ids, as the listing sent them, de-duplicated and in listing order. */
   readonly models: readonly string[]
-  /** When that listing was read (epoch ms), so a client merge can tell ages apart. */
   readonly at: number
 }
 
-/** Every route's per-key observations. */
 export interface KeyServesDocument {
   readonly version: 1
   readonly providers: Readonly<Record<string, Readonly<Record<string, KeyServesEntry>>>>
 }
 
-/**
- * The bound a single key's recorded catalogue may reach. A relay advertising
- * thousands of ids is a misconfiguration; keeping the first few hundred still
- * answers "does this key serve the model" without letting one document grow
- * without limit.
- */
 const MODELS_PER_KEY = 512
 
-/** A fresh, empty document. */
 export function emptyKeyServes(): KeyServesDocument {
   return { version: 1, providers: {} }
 }
 
-/** Absolute path of the observation document beside the key index. */
 export function keyServesFilePath(home: string = harnessHome()): string {
   return join(home, 'dsh-model-think-level', 'key-serves.json')
 }
 
-/** One model id, cleaned to the shape a listing can carry. */
 function normalizeModelId(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const id = value.trim()
@@ -67,10 +54,8 @@ function normalizeModelId(value: unknown): string | undefined {
 }
 
 /**
- * Parse an already-decoded document, dropping whatever does not fit. Never
- * throws: this file is a cache of observations, so a corrupt one is an empty one.
- * @param raw - the decoded JSON value (or anything else).
- * @returns a well-formed document.
+ * Parse an already-decoded document, dropping whatever does not fit. Never throws: this file is a
+ * cache of observations, so a corrupt one is an empty one.
  */
 export function parseKeyServes(raw: unknown): KeyServesDocument {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return emptyKeyServes()
@@ -96,9 +81,8 @@ export function parseKeyServes(raw: unknown): KeyServesDocument {
 }
 
 /**
- * Read the document. Never throws: an absent file and an unreadable one both
- * mean "nothing observed yet".
- * @param file - document path (tests pass a temp file).
+ * Read the document. Never throws: an absent file and an unreadable one both mean "nothing
+ * observed yet".
  */
 export function readKeyServes(file: string = keyServesFilePath()): KeyServesDocument {
   try {
@@ -108,7 +92,6 @@ export function readKeyServes(file: string = keyServesFilePath()): KeyServesDocu
   }
 }
 
-/** Write the document at one path, atomically. */
 export function writeKeyServes(document: KeyServesDocument, file: string = keyServesFilePath()): void {
   mkdirSync(dirname(file), { recursive: true })
   const temporary = `${file}.${process.pid}.tmp`
@@ -148,14 +131,9 @@ export function servesOfRoute(
 }
 
 /**
- * Record one key's listing, replacing whatever it said before. A key with an
- * empty catalogue is dropped from the document: an empty list would assert
- * "serves nothing", which is the reading this module exists to avoid.
- * @param document - the current document.
- * @param route - the provider route.
- * @param ref - the credential reference.
- * @param models - the listing's model ids.
- * @param at - when the listing was read (epoch ms).
+ * Record one key's listing, replacing whatever it said before. A key with an empty catalogue is
+ * dropped from the document: an empty list would assert "serves nothing", which is the reading
+ * this module exists to avoid.
  */
 export function withServes(
   document: KeyServesDocument,
@@ -173,12 +151,6 @@ export function withServes(
   return { version: 1, providers: { ...document.providers, [route]: next } }
 }
 
-/**
- * Forget one key's observations, for a key that was removed or re-pointed.
- * @param document - the current document.
- * @param route - the provider route.
- * @param ref - the credential reference.
- */
 export function withoutServes(document: KeyServesDocument, route: string, ref: string): KeyServesDocument {
   const current = document.providers[route]
   if (current === undefined || current[ref] === undefined) return document

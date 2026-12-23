@@ -1,6 +1,5 @@
 import { PLUGIN_ID } from '../../constants.js'
 
-/** Host-owned anchors, including older hosts that render model rows without cards. */
 const MODELS_ANCHOR = [
   '[class*="rowCard"]', '[class*="setupCard"]', '[class*="addCard"]',
   '[class*="modelEntry"]', '[class*="modelAdvanced"]', '[class*="modelList"]',
@@ -32,9 +31,9 @@ function carriesModels(node: Node): boolean {
 }
 
 /**
- * Chat streaming and foreign-root renders must not wake every Models-page seam.
- * Inspect the mutation's subtree, not document.body. Removed subtrees are kept
- * in the records too, so navigation away still releases page-opening sessions.
+ * Chat streaming and foreign-root renders must not wake every Models-page seam. Inspect the
+ * mutation's subtree, not document.body. Removed subtrees are kept in the records too, so
+ * navigation away still releases page-opening sessions.
  */
 export function modelsPageMutation(records: readonly MutationRecord[]): boolean {
   return records.some(record => {

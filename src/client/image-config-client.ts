@@ -9,14 +9,12 @@ import type { ImageModel } from '../image/config.js'
 /** 失败时可附带仍可编辑的偏好；它不代表可用的模型列表。 */
 export type TransportAnswer<T> = { ok: true; data: T } | { ok: false; error: string; data?: T }
 
-/** GET image-config 的 tool 块：原生 generate_image 的注册状态。 */
 export interface ImageToolView {
   registered: boolean
   name: string | null
   error?: string
 }
 
-/** GET image-config 的应答体（浏览器不 import host-only 模块）。 */
 export interface ImageConfigView {
   enabled: boolean
   models: ImageModel[]
@@ -27,7 +25,6 @@ export interface ImageConfigView {
   tool: ImageToolView
 }
 
-/** 应答体里那句 error，取不到就说 http 状态。 */
 async function failureOf(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as { error?: unknown }
@@ -53,7 +50,6 @@ async function jsonPost(path: string, payload: unknown): Promise<TransportAnswer
   }
 }
 
-/** 上一份读成功的首帧快照；不用于省略后续 GET。 */
 let cachedView: ImageConfigView | undefined
 let readSequence = 0
 let configRevision = 0
@@ -64,7 +60,6 @@ export function imageConfigRevision(): number {
 
 const configListeners = new Set<() => void>()
 
-/** 保存成功后通知仍在使用旧请求的消费者。 */
 export function onImageConfigChanged(listener: () => void): () => void {
   configListeners.add(listener)
   return () => { configListeners.delete(listener) }
@@ -74,7 +69,6 @@ export function cachedImageConfigView(): ImageConfigView | undefined {
   return cachedView
 }
 
-/** 清理快照时也作废尚未完成的旧 GET。 */
 export function clearImageConfigCache(): void {
   cachedView = undefined
   readSequence += 1
@@ -85,7 +79,6 @@ export function prefetchImageConfigView(): void {
   void readImageConfigView()
 }
 
-/** unavailable 响应只保留偏好和工具状态，始终移除模型行。 */
 function unavailableView(body: Record<string, unknown>): ImageConfigView | undefined {
   const defaults = body['defaults'] as Partial<ImageConfigView['defaults']> | null | undefined
   const tool = body['tool'] as Partial<ImageToolView> | null | undefined
@@ -130,7 +123,6 @@ export async function readImageConfigView(): Promise<TransportAnswer<ImageConfig
   }
 }
 
-/** 保存偏好；POST 前和结束后都作废旧 GET，随后由调用方重新读取。 */
 export async function saveImageConfig(patch: {
   enabled?: boolean
   defaultModel?: string | null

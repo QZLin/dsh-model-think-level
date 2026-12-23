@@ -1,45 +1,15 @@
 /**
- * Browser half of dsh-model-think-level.
- *
- * This is the ASSEMBLY LAYER: it registers the copy dictionaries and the
- * stylesheet, builds the injection modules with their dependencies, and wires
- * them to the plugin fiber's lifecycle. The behaviour itself lives in
- * `src/client/injection/`, one module per seam:
- *
- *   models-page.ts          the Models-page DOM injection (observer + editors)
- *   models-page-editor.ts   the editor injector behind it (anchors, staging, flush)
- *   composer-menu.ts        the composer slider AND the model search box
- *   session-directory.ts    the per-session directory + effort-memory wiretaps
- *   configured-efforts.ts   the settings document's per-model `defaultEffort` cache
- *   slider-toggle-slot.ts   the Models-page footer toggle
- *   provider-order-drag.ts  the Models-page provider-row drag handles (order)
- *   provider-order.ts       the stored provider order (settings page + composer)
- *   order-sync.ts           the orderings mirrored into ui-order.json (sync)
- *   provider-toggle.ts      the Models-page per-provider enable switch
- *   provider-enabled.ts     the stored disabled providers (settings page + composer)
- *   autofill-run.ts         the running auto-fill complement (issue #7)
- *   mount.tsx               foreign React roots and the render boundary
- *   model-menu.ts           locating the official composer model menu
- *
- * Contributions, all of which dispose with the plugin fiber:
- *   1. The DOM bypass injector: a MutationObserver over the whole document
- *      keeps the official Models page's model rows equipped with the
- *      thinking-effort editor, wherever the page lives in the settings
- *      surface (a panel, a dialog, a portal). This is the SINGLE path:
- *      the official per-model disclosure keeps the same anchors (the
- *      `modelAdvanced` dictionary value — Capacities / 容量 through
- *      0.1.6-alpha.1, Model options / 模型选项 from 0.1.6-alpha.2), so the
- *      editor lives under each model row rather than on the provider card.
- *   2. The composer reasoning-effort slider AND the model search box, mounted
- *      inside the OFFICIAL model menu opened from the bottom-right seat. The
- *      seat's trigger is never touched — the official "model · effort" display
- *      stays. The search box is unconditional: it does not follow the slider
- *      preference.
- *   3. The Models-page slider toggle, taking the official
- *      'settings.models.footer' slot unconditionally at apply.
- *   4. The stylesheet and copy dictionaries.
- *
- * @module dsh-model-think-level/client
+ * Contributions, all of which dispose with the plugin fiber: 1. The DOM bypass injector: a
+ * MutationObserver over the whole document keeps the official Models page's model rows equipped
+ * with the thinking-effort editor, wherever the page lives in the settings surface (a panel, a
+ * dialog, a portal). This is the SINGLE path: the official per-model disclosure keeps the same
+ * anchors (the `modelAdvanced` dictionary value — Capacities / 容量 through 0.1.6-alpha.1, Model
+ * options / 模型选项 from 0.1.6-alpha.2), so the editor lives under each model row rather than on the
+ * provider card. 2. The composer reasoning-effort slider AND the model search box, mounted inside
+ * the OFFICIAL model menu opened from the bottom-right seat. The seat's trigger is never touched —
+ * the official "model · effort" display stays. The search box is unconditional: it does not follow
+ * the slider preference. 3. The Models-page slider toggle, taking the official
+ * 'settings.models.footer' slot unconditionally at apply. 4. The stylesheet and copy dictionaries.
  */
 
 import type {
@@ -56,9 +26,9 @@ import { createRefreshScheduler } from './refresh-scheduler.js'
 import { PI_AI_NS, PLUGIN_ID, STORE_NS } from '../constants.js'
 
 /**
- * Floor between two pushed-invalidation refreshes. The host's document
- * notifications are its own, and some of them are echoes of work this plugin
- * just did; without a floor the echo never lets the page settle.
+ * Floor between two pushed-invalidation refreshes. The host's document notifications are its own,
+ * and some of them are echoes of work this plugin just did; without a floor the echo never lets
+ * the page settle.
  */
 export const REFRESH_MIN_INTERVAL_MS = 200
 import { LocaleRefresh, type LocaleFace } from './LocaleRefresh.tsx'
@@ -100,23 +70,16 @@ import { mountConfigPane } from './ConfigPane.tsx'
 import { registerImagegenCompletion, invalidateImagegenModels } from './injection/imagegen-entry.js'
 import { registerImageCard } from './injection/image-card.js'
 
-/** Stable plugin id, matching the cordis.patch.yml row and the bundle id. */
 export const name = PLUGIN_ID
 
-/** Cordis fiber dependencies of the browser half. */
 export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settings']
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
-    /** This plugin's copy dictionaries. */
     [STORE_NS]: BreKey
   }
 }
 
-/**
- * Apply the browser half.
- * @param ctx - client root context.
- */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(STORE_NS, { zh, en }), 'dsh-model-think-level: dictionaries')
 
@@ -206,11 +169,6 @@ export function apply(ctx: ClientContext): void {
       : undefined
   }
 
-  /**
-   * Wrap a subtree so it re-translates on a language switch. The thunk is
-   * rebuilt per render by {@link LocaleRefresh}; without the seat the subtree
-   * renders exactly as it did before.
-   */
   const refreshed = (children: () => ReactNode): ReactNode => {
     const face = localeFace()
     return face === undefined ? children() : createElement(LocaleRefresh, { locale: face, children })
@@ -266,10 +224,9 @@ export function apply(ctx: ClientContext): void {
   })
 
   /**
-   * The composer path, run on every mutation burst and on every debounced
-   * scan. It LEADS both for two reasons: the slider/search body must land
-   * before the first paint, and a session switch must have its directory
-   * watched before the new session's projection can read as Default.
+   * The composer path, run on every mutation burst and on every debounced scan. It LEADS both for
+   * two reasons: the slider/search body must land before the first paint, and a session switch
+   * must have its directory watched before the new session's projection can read as Default.
    */
   const onComposerMutation = (): void => {
     sessionDirectory.ensure()

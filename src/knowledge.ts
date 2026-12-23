@@ -26,53 +26,31 @@
  * @module dsh-model-think-level/knowledge
  */
 
-/** The canonical pi-ai escalation order accepted by llm-pi-ai. */
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number]
 
-/**
- * The request-modality vocabulary llm-pi-ai accepts on a model entry -- a
- * local mirror of pi-ai's MODALITY_GATE (text/image today). The core schema
- * refuses anything else at write time, and its drift gate forces the
- * vocabulary to grow exactly when pi-ai's Model['input'] does; the vocabulary
- * spec pins this mirror against upstream so the UI follows.
- */
 export const INPUT_MODALITIES = ['text', 'image'] as const
 
 export type InputModality = (typeof INPUT_MODALITIES)[number]
 
-/** One level's wire spelling; null means "send nothing for this level". */
 export type WireSpelling = string | null
 
-/** A full reasoning-effort declaration value: level -> wire spelling. */
 export type ReasoningEfforts = Partial<Record<ThinkingLevel, WireSpelling>>
 
-/** A full input-modality declaration value: the modalities a model accepts. */
 export type InputModalities = readonly InputModality[]
 
-/** Reasoning-budget request-field spellings pi-ai accepts (older kernels reject them). */
 export const THINKING_TOKEN_BUDGET_FIELDS = ['thinking_token_budget', 'thinking_budget', 'thinking_budget_tokens'] as const
 export type ThinkingTokenBudgetField = (typeof THINKING_TOKEN_BUDGET_FIELDS)[number]
 
-/** The compat fields this plugin may suggest (a subset of the profile schema). */
 export interface CompatSuggestion {
-  /** Wire format the endpoint speaks; omitted when unknown. */
   thinkingFormat?: string
-  /** Whether the endpoint accepts a reasoning-effort-style parameter. */
   supportsReasoningEffort?: boolean
-  /**
-   * Whether pi-ai may rewrite the system prompt to the developer role for
-   * reasoning models. Self-hosted relays get an explicit false (their
-   * upstreams reject role:developer); official endpoints keep pi-ai's own
-   * detection default by omitting the field.
-   */
   supportsDeveloperRole?: boolean
   /**
-   * Anthropic-messages protocol only: force adaptive thinking so the
-   * declared efforts dispatch as `output_config.effort` instead of falling
-   * into the older budget-based thinking path. pi-ai offers this field on
-   * exactly the anthropic-messages compat gate, and the oracle models that
+   * Anthropic-messages protocol only: force adaptive thinking so the declared efforts dispatch as
+   * `output_config.effort` instead of falling into the older budget-based thinking path. pi-ai
+   * offers this field on exactly the anthropic-messages compat gate, and the oracle models that
    * take an effort ladder all have adaptive thinking.
    */
   forceAdaptiveThinking?: boolean
@@ -81,51 +59,21 @@ export interface CompatSuggestion {
   vllmPriority?: number
 }
 
-/**
- * Compat keys a kernel older than their introduction does not know, so an
- * autofill patch carrying one is stripped before the downgrade retry.
- *
- * `supportsMaxOutputTokens` is RETIRED -- the row editor no longer offers the
- * control -- but a profile written by an earlier version still carries the key,
- * and that stored value rides an autofill patch, so it stays on this list.
- */
 export const NEW_COMPAT_KEYS = ['thinkingTokenBudgetField', 'vllmPriority', 'supportsMaxOutputTokens'] as const
 
-/** One knowledge-base entry: which model families it matches and what to declare. */
 export interface KnowledgeEntry {
-  /** Stable id (also used to de-duplicate user overrides). */
   id: string
-  /** Model id/name patterns (lowercase substring match). */
   patterns: readonly string[]
-  /**
-   * Level set + wire spellings to declare. `false` marks a family the
-   * official catalog serves WITHOUT any reasoning control (GPT-4o / GPT-4
-   * generations): suggesting a ladder there would have the composer send
-   * reasoning_effort and get a 400 from the real endpoint.
-   */
   efforts: ReasoningEfforts | false
-  /** Optional compat block to declare alongside the efforts. */
   compat?: CompatSuggestion
-  /**
-   * The model family takes an effort ladder on the anthropic-messages
-   * protocol too: pi-ai only routes declared efforts to `output_config.effort`
-   * when `forceAdaptiveThinking` is set, so this pin adds that compat block
-   * on anthropic-messages routes (and nothing on any other protocol).
-   */
   anthropicAdaptive?: boolean
-  /**
-   * Request modalities to declare, in core vocabulary. Absent = no modality
-   * suggestion for this family. Wider support a gateway may serve (pdf,
-   * audio, video) is recorded in 'note' until the core vocabulary grows.
-   */
   input?: InputModalities
   /**
-   * The family is IMAGE GENERATION (生图): these models produce images from
-   * prompts and cannot serve a chat turn, so the composer's model switcher
-   * hides them and the row editor's modality pills stand down to the single
-   * 生图 answer. Such an entry declares `efforts: false` (a generator takes no
-   * reasoning_effort) and no `input` — the two chat-input answers would read
-   * it back as a vision chat model.
+   * The family is IMAGE GENERATION (生图): these models produce images from prompts and cannot serve
+   * a chat turn, so the composer's model switcher hides them and the row editor's modality pills
+   * stand down to the single 生图 answer. Such an entry declares `efforts: false` (a generator takes
+   * no reasoning_effort) and no `input` — the two chat-input answers would read it back as a
+   * vision chat model.
    */
   imageGen?: true
   /**
@@ -137,95 +85,59 @@ export interface KnowledgeEntry {
   /** Reference max output tokens in tokens (same echo rule as the context window). */
   maxTokens?: number
   /**
-   * The vendor's own default level for the family, when its docs name one
-   * (the same research pass that recorded the ladders). Consumed by the
-   * client's effort memory as the model-switch fallback: a switch to a model
-   * with no remembered level re-applies the vendor default instead of leaving
-   * the session on the host's "Default" (no-effort) state. Never guessed --
-   * entries whose docs publish no default simply carry none.
+   * The vendor's own default level for the family, when its docs name one (the same research pass
+   * that recorded the ladders). Consumed by the client's effort memory as the model-switch
+   * fallback: a switch to a model with no remembered level re-applies the vendor default instead
+   * of leaving the session on the host's "Default" (no-effort) state. Never guessed -- entries
+   * whose docs publish no default simply carry none.
    */
   defaultEffort?: ThinkingLevel
-  /** Human note shown next to the suggestion (localized by the caller). */
   note?: string
 }
 
-/** What a provider route names about itself that inference can use. */
 export interface RouteFacts {
-  /** Wire protocol as configured ('api'), if any. */
   api?: string
-  /** Endpoint URL, if any. */
   baseURL?: string
-  /** Display name, if any. */
   displayName?: string
 }
 
-/** The endpoint facts a suggestion fuses, as the probe route reports them. */
 export interface EndpointFacts {
-  /** Tri-state reasoning signal: true / false / 'unknown' (listing silent). */
   reasoning: boolean | 'unknown'
-  /** The listing field that produced the reasoning signal, null when none did. */
   source: string | null
   /**
-   * The listing's input-modality disclosure, normalized to lowercase strings,
-   * when the listing named such a field at all. Present-but-empty means the
-   * field existed with no usable members; absent means the listing never
-   * spoke about modalities (or the probe never ran) -- the tri-state
-   * discipline: silence is not refusal.
+   * The listing's input-modality disclosure, normalized to lowercase strings, when the listing
+   * named such a field at all. Present-but-empty means the field existed with no usable members;
+   * absent means the listing never spoke about modalities (or the probe never ran) -- the
+   * tri-state discipline: silence is not refusal.
    */
   input?: readonly string[]
   /**
-   * The listing's OUTPUT-modality disclosure, normalized to lowercase strings,
-   * when it named one (OpenRouter's `architecture.output_modalities` and its
-   * flattened copies). This is the disclosure that answers "is this an image
-   * generator": a model whose listing says it outputs images and not text
-   * cannot serve a chat turn.
+   * The listing's OUTPUT-modality disclosure, normalized to lowercase strings, when it named one
+   * (OpenRouter's `architecture.output_modalities` and its flattened copies). This is the
+   * disclosure that answers "is this an image generator": a model whose listing says it outputs
+   * images and not text cannot serve a chat turn.
    */
   output?: readonly string[]
-  /** Context length the listing disclosed, when it carries one. */
   contextLength?: number
 }
 
-/** How a suggestion's input-modality part was derived. */
 export type InputSource = 'knowledge' | 'endpoint' | 'heuristic'
 
-/** A resolved suggestion for one model on one route. */
 export interface EffortSuggestion {
-  /**
-   * The reasoning-effort declaration to write, if one is derivable. False
-   * arrives when the endpoint explicitly reports the model does not reason.
-   */
   efforts?: ReasoningEfforts | false
-  /**
-   * The vendor's own default level for the model, when the knowledge base
-   * names one and the suggested ladder carries it. The effort memory uses it
-   * as the model-switch fallback (see {@link KnowledgeEntry.defaultEffort}).
-   */
   defaultEffort?: ThinkingLevel
-  /** The compat block to write alongside, if any. */
   compat?: CompatSuggestion
-  /** Request modalities to declare, when derivable. */
   input?: InputModalities
-  /** Where the modality part came from -- its confidence rides this. */
   inputSource?: InputSource
-  /** Whether the model is an image generator (生图), when derivable. */
   imageGen?: boolean
   /** Reference context window; echoed into the row's official capacity input when one is mounted. */
   contextWindow?: number
   /** Reference max output tokens (same echo rule as the context window). */
   maxTokens?: number
-  /** Whether a knowledge-base entry matched (vs protocol inference). */
   matched: boolean
-  /** The knowledge entry id when one matched. */
   entryId?: string
-  /** Human-readable source of the suggestion. */
   source: string
-  /**
-   * Overall confidence for the UI: high = knowledge base (wire values) and/or
-   * an explicit endpoint signal; medium = endpoint confirmed reasoning but the
-   * level ladder is inferred; low = protocol inference alone.
-   */
   confidence: 'high' | 'medium' | 'low'
-  /** The endpoint signal behind this suggestion, when one was supplied. */
   endpoint?: { reasoning: boolean | 'unknown'; source: string | null }
 }
 
@@ -1548,10 +1460,6 @@ export const KNOWLEDGE_BASE: readonly KnowledgeEntry[] = [
   },
 ]
 
-/**
- * The generic OpenAI-compatible ladder -- the single source for every
- * OpenAI-shaped protocol row below and the fallback when nothing matches.
- */
 export const GENERIC_OPENAI_EFFORTS: ReasoningEfforts = {
   off: null,
   low: 'low',
@@ -1560,16 +1468,9 @@ export const GENERIC_OPENAI_EFFORTS: ReasoningEfforts = {
 }
 
 /**
- * Level sets keyed by pi-ai's REAL wire protocols -- the only values a
- * route's 'api' may take are 'openai-completions' | 'openai-responses' |
- * 'anthropic-messages' (llm-pi-ai provider.ts PROTOCOLS) -- plus the
- * 'deepseek' URL dialect for routes that name no api but point at DeepSeek's
- * own endpoint, which takes its native off/high/max ladder.
- *
- * 'off: null' is only offered where a no-thinking mode is plausible; the
- * conservative choice elsewhere is to omit it so the picker never promises an
- * Off the endpoint would reject. Exported for the vocabulary grid tests that
- * pin these ladders against pi-ai's resolution rules.
+ * 'off: null' is only offered where a no-thinking mode is plausible; the conservative choice
+ * elsewhere is to omit it so the picker never promises an Off the endpoint would reject. Exported
+ * for the vocabulary grid tests that pin these ladders against pi-ai's resolution rules.
  */
 export const PROTOCOL_INFERENCE: Readonly<Record<string, ReasoningEfforts>> = {
   'openai-completions': GENERIC_OPENAI_EFFORTS,
@@ -1581,29 +1482,22 @@ export const PROTOCOL_INFERENCE: Readonly<Record<string, ReasoningEfforts>> = {
   deepseek: { off: 'none', low: 'low', high: 'high', max: 'max' },
 }
 
-/** A best-effort generic declaration when even the protocol is unknown. */
 const GENERIC_FALLBACK: ReasoningEfforts = { low: 'low', medium: 'medium', high: 'high' }
 
-/** Normalize one route fact for matching/inference. */
 function normalize(value: string | undefined): string {
   return (value ?? '').toLowerCase().trim()
 }
 
-/** Whether a character is a lowercase letter or digit (word-boundary test). */
 function isAlnum(ch: string | undefined): boolean {
   return ch !== undefined && /[a-z0-9]/.test(ch)
 }
 
 /**
- * Lowercase and collapse every non-alphanumeric run to one space, so id /
- * display-name / pattern separators ('-', '_', '.', spaces) compare equal:
- * pattern 'deepseek-v3' matches display name "DeepSeek V3".
- *
- * A letter immediately followed by a generation digit also gains a space
- * ('qwen3' → 'qwen 3'): both the haystack and the patterns go through this
- * same normalizer, so dotted spellings ('qwen3.8' ↔ pattern 'qwen3.8') keep
- * matching while the previously-dead compact forms ('qwen3-max', 'glm4-plus',
- * 'gemini3-pro') now reach their family entries instead of falling to generic.
+ * A letter immediately followed by a generation digit also gains a space ('qwen3' → 'qwen 3'):
+ * both the haystack and the patterns go through this same normalizer, so dotted spellings
+ * ('qwen3.8' ↔ pattern 'qwen3.8') keep matching while the previously-dead compact forms
+ * ('qwen3-max', 'glm4-plus', 'gemini3-pro') now reach their family entries instead of falling to
+ * generic.
  */
 function normalizeLoose(value: string): string {
   return value
@@ -1614,10 +1508,9 @@ function normalizeLoose(value: string): string {
 }
 
 /**
- * Whether the occurrence of a pattern at index 'at' sits on a word boundary
- * in the haystack: neither neighbor may be a letter/digit. Keeps short family
- * tokens from false-hitting ('o1' must hit 'o1 mini' but not 'ko1 pro';
- * 'seed' hits 'doubao seed 1 6' but not 'seedling').
+ * Whether the occurrence of a pattern at index 'at' sits on a word boundary in the haystack:
+ * neither neighbor may be a letter/digit. Keeps short family tokens from false-hitting ('o1' must
+ * hit 'o1 mini' but not 'ko1 pro'; 'seed' hits 'doubao seed 1 6' but not 'seedling').
  */
 function onBoundary(haystack: string, at: number, length: number): boolean {
   const before = at === 0 ? undefined : haystack[at - 1]
@@ -1648,12 +1541,11 @@ export function matchKnowledgeBase(modelId: string, displayName?: string): Knowl
 }
 
 /**
- * Infer which PROTOCOL_INFERENCE key applies to a route. A configured 'api'
- * is already a pi-ai protocol name and wins as-is; otherwise the endpoint's
- * HOST names the dialect -- matched on the registrable domain so an aggregator
- * path like https://gw.example.com/deepseek/v1 stays generic -- and anything
- * unrecognized resolves to the OpenAI-compatible ladder (the overwhelming
- * majority of gateways).
+ * Infer which PROTOCOL_INFERENCE key applies to a route. A configured 'api' is already a pi-ai
+ * protocol name and wins as-is; otherwise the endpoint's HOST names the dialect -- matched on the
+ * registrable domain so an aggregator path like https://gw.example.com/deepseek/v1 stays generic
+ * -- and anything unrecognized resolves to the OpenAI-compatible ladder (the overwhelming majority
+ * of gateways).
  */
 const NATIVE_DIALECT_DOMAINS: Readonly<Record<string, string>> = {
   // api.deepseek.com is the official endpoint (api-docs.deepseek.com). The
@@ -1686,20 +1578,10 @@ export function inferProtocol(route: RouteFacts): string {
   return 'openai-completions'
 }
 
-/**
- * The one wire protocol whose compat gate offers thinkingFormat /
- * supportsReasoningEffort (llm-pi-ai COMPLETIONS_COMPAT_GATE). pi-ai refuses
- * a model-level compat field its resolved protocol does not take
- * (assertServiceable throws at the write), so compat suggestions are gated to
- * this protocol only -- with one exception: the anthropic-messages gate
- * offers forceAdaptiveThinking, which is what makes declared efforts reach
- * the wire as output_config.effort (see {@link KnowledgeEntry.anthropicAdaptive}).
- */
 const COMPAT_CAPABLE_PROTOCOL = 'openai-completions'
 const RESPONSES_PROTOCOL = 'openai-responses'
 const ANTHROPIC_PROTOCOL = 'anthropic-messages'
 
-/** Whether a baseURL names a self-hosted endpoint (loopback, private LAN, .local, custom port). */
 export function isSelfHostedEndpoint(baseURL: string | undefined): boolean {
   if (baseURL === undefined || baseURL.length === 0) return false
   let host = ''
@@ -1721,13 +1603,7 @@ export function isSelfHostedEndpoint(baseURL: string | undefined): boolean {
   return false
 }
 
-/**
- * Drop catalog-withheld keys pi-ai never accepts from a profile (defensive).
- *
- * openai-responses now falls through to `undefined`: the plugin suggests no
- * compat field on that gate since its max_output_tokens control was retired, so
- * such a profile keeps exactly what it already stores.
- */
+/** Drop catalog-withheld keys pi-ai never accepts from a profile (defensive). */
 export function sanitizeCompatForProtocol(compat: CompatSuggestion, api: string): CompatSuggestion | undefined {
   const norm = normalize(api)
   const copy: Record<string, unknown> = { ...compat }
@@ -1743,15 +1619,6 @@ export function sanitizeCompatForProtocol(compat: CompatSuggestion, api: string)
   return Object.keys(copy).length === 0 ? undefined : (copy as CompatSuggestion)
 }
 
-/**
- * Compat switches the openai-completions gate offers and NO sibling wire
- * protocol takes (llm-pi-ai COMPLETIONS_COMPAT_GATE vs RESPONSES_COMPAT_GATE
- * and the anthropic gate). These are exactly the keys this plugin's knowledge
- * base and editors write, so a route switched off openai-completions leaves
- * them behind on its models -- and the kernel then refuses every model that
- * still carries one ("sets compat ..., but its api is ..., which does not
- * take it"), dropping it from the served catalog.
- */
 export const COMPLETIONS_ONLY_COMPAT: readonly string[] = [
   'supportsReasoningEffort',
   'thinkingFormat',
@@ -1760,21 +1627,17 @@ export const COMPLETIONS_ONLY_COMPAT: readonly string[] = [
   'vllmPriority',
 ]
 
-/** The anthropic-messages gate's exclusive switch (see sanitizeCompatForProtocol). */
 export const ANTHROPIC_ONLY_COMPAT: readonly string[] = ['forceAdaptiveThinking']
 
 /**
- * Drop the compat switches one STORED block carries that its route's wire
- * protocol does not take -- the repair for a protocol switched after the
- * switches were written: openai-completions → openai-responses leaves
- * `supportsReasoningEffort` behind, and the kernel then refuses the model at
- * catalog resolution. Returns the cleaned copy, or undefined when there is
- * nothing to drop (the common case, so a caller never writes speculatively).
- *
- * Deliberately a denylist of the keys this plugin writes, not an allowlist of
- * each gate: a hand-tuned key this plugin does not know stays exactly as
- * stored -- the same courtesy {@link sanitizeCompatForProtocol} extends to
- * suggestions. A protocol this module does not know strips nothing.
+ * Drop the compat switches one STORED block carries that its route's wire protocol does not take
+ * -- the repair for a protocol switched after the switches were written: openai-completions →
+ * openai-responses leaves `supportsReasoningEffort` behind, and the kernel then refuses the model
+ * at catalog resolution. Returns the cleaned copy, or undefined when there is nothing to drop (the
+ * common case, so a caller never writes speculatively). Deliberately a denylist of the keys this
+ * plugin writes, not an allowlist of each gate: a hand-tuned key this plugin does not know stays
+ * exactly as stored -- the same courtesy {@link sanitizeCompatForProtocol} extends to suggestions.
+ * A protocol this module does not know strips nothing.
  */
 export function stripForeignCompat(
   compat: Record<string, unknown>,
@@ -1797,7 +1660,6 @@ export function stripForeignCompat(
   return stripped ? copy : undefined
 }
 
-/** Gate a compat block against the route's real protocol. */
 function compatForRoute(entry: KnowledgeEntry, route: RouteFacts): CompatSuggestion | undefined {
   const api = normalize(route.api)
   if (api === COMPAT_CAPABLE_PROTOCOL) {
@@ -1825,19 +1687,12 @@ function compatForRoute(entry: KnowledgeEntry, route: RouteFacts): CompatSuggest
 }
 
 /**
- * Official endpoint roots where pi-ai may send role:developer, so no pin is
- * needed. Matching is a DNS-suffix match, so multi-level roots (e.g.
- * openai.azure.com) work while a relay merely hosted on the same cloud
- * (e.g. *.cloudapp.azure.com) still counts as self-hosted.
- *
- * Deliberately fail-safe: hosts outside this set get the pin. `system` is
- * accepted everywhere, `developer` is not, so an unknown host keeps the
- * universally accepted role -- the pin is harmless on official endpoints
- * too. Only add a root after verifying its endpoints accept
- * role:developer (vendor docs or a wire capture); when in doubt, leave it
- * out. The pi-ai-parity entries change no bytes (pi-ai already detects
- * those hosts as nonstandard, i.e. supportsDeveloperRole false); they are
- * listed so the two detectors cannot drift apart silently.
+ * Deliberately fail-safe: hosts outside this set get the pin. `system` is accepted everywhere,
+ * `developer` is not, so an unknown host keeps the universally accepted role -- the pin is
+ * harmless on official endpoints too. Only add a root after verifying its endpoints accept
+ * role:developer (vendor docs or a wire capture); when in doubt, leave it out. The pi-ai-parity
+ * entries change no bytes (pi-ai already detects those hosts as nonstandard, i.e.
+ * supportsDeveloperRole false); they are listed so the two detectors cannot drift apart silently.
  */
 const OFFICIAL_RELAY_DOMAINS: readonly string[] = [
   // First-party OpenAI-compatible endpoints (developer accepted).
@@ -1864,10 +1719,10 @@ const OFFICIAL_RELAY_DOMAINS: readonly string[] = [
 ]
 
 /**
- * Whether a route is a self-hosted relay whose upstreams cannot be assumed
- * to accept role:developer: openai-completions protocol on a baseURL whose
- * host no official root claims. Absent or malformed URLs answer false --
- * with nothing to judge the host by, pi-ai's detection default stands.
+ * Whether a route is a self-hosted relay whose upstreams cannot be assumed to accept
+ * role:developer: openai-completions protocol on a baseURL whose host no official root claims.
+ * Absent or malformed URLs answer false -- with nothing to judge the host by, pi-ai's detection
+ * default stands.
  */
 export function isSelfHostedRelay(route: RouteFacts): boolean {
   if (normalize(route.api) !== COMPAT_CAPABLE_PROTOCOL) return false
@@ -1883,11 +1738,10 @@ export function isSelfHostedRelay(route: RouteFacts): boolean {
 }
 
 /**
- * Pin the system role on self-hosted relays: merge
- * `supportsDeveloperRole: false` into a compat block that would otherwise
- * let pi-ai rewrite the system prompt to role:developer (issue #2 -- the
- * upstream answers 角色信息不正确). An explicitly declared value always
- * wins; non-reasoning suggestions (efforts === false) never carry compat.
+ * Pin the system role on self-hosted relays: merge `supportsDeveloperRole: false` into a compat
+ * block that would otherwise let pi-ai rewrite the system prompt to role:developer (issue #2 --
+ * the upstream answers 角色信息不正确). An explicitly declared value always wins; non-reasoning
+ * suggestions (efforts === false) never carry compat.
  */
 function withRolePin(
   compat: CompatSuggestion | undefined,
@@ -1900,15 +1754,8 @@ function withRolePin(
   return { ...compat, supportsDeveloperRole: false }
 }
 
-/** Conservative ladder offered when the endpoint confirms reasoning but nothing names the levels. */
 const ENDPOINT_CONFIRMED_LADDER: ReasoningEfforts = { off: null, low: 'low', medium: 'medium', high: 'high' }
 
-/**
- * Name-heuristic modality tokens -- the last-resort tier (the practice
- * one-api/new-api bake into code): vision-flavored tokens that appear in
- * vendor ids often enough to suggest image input at LOW confidence. Boundary
- * matching keeps 'vl' from hitting 'eval' or 'svelte'.
- */
 const VISION_NAME_TOKENS: readonly string[] = [
   'vl',
   'vision',
@@ -1918,7 +1765,6 @@ const VISION_NAME_TOKENS: readonly string[] = [
   'internvl',
 ]
 
-/** Lowest-confidence modality guess from the model id alone, or undefined. */
 export function inferModalitiesFromName(modelId: string): InputModalities | undefined {
   const haystack = normalizeLoose(modelId)
   for (const token of VISION_NAME_TOKENS) {
@@ -1932,13 +1778,6 @@ export function inferModalitiesFromName(modelId: string): InputModalities | unde
   return undefined
 }
 
-/**
- * Image-generation name tokens -- the last-resort tier for rows neither the
- * knowledge base nor the endpoint named: the vendor/generator tokens that
- * appear in image-generation ids. Boundary matching keeps 'flux' from hitting
- * 'afflux' and 'sd3' from hitting 'sd3x5-anything-else' spellings it should
- * still hit ('sd3.5' normalizes to 'sd3 5', where the boundary holds).
- */
 const IMAGE_GEN_NAME_TOKENS: readonly string[] = [
   'dall-e',
   'dalle',
@@ -1961,7 +1800,6 @@ const IMAGE_GEN_NAME_TOKENS: readonly string[] = [
   'grok-2-image',
 ]
 
-/** Whether the id alone reads as an image generator (生图) -- the lowest-confidence tier. */
 export function inferImageGenFromName(modelId: string): boolean {
   const haystack = normalizeLoose(modelId)
   for (const token of IMAGE_GEN_NAME_TOKENS) {
@@ -1976,12 +1814,11 @@ export function inferImageGenFromName(modelId: string): boolean {
 }
 
 /**
- * Intersect a raw listing disclosure with the core vocabulary. Returns
- * undefined when the listing never named a modality field OR named one whose
- * members all fall outside the core vocabulary (an audio-only declaration
- * must NOT read as "text only"). A present disclosure always yields at least
- * text-only when image is absent -- so an explicit text-only listing can
- * strip an image claim.
+ * Intersect a raw listing disclosure with the core vocabulary. Returns undefined when the listing
+ * never named a modality field OR named one whose members all fall outside the core vocabulary (an
+ * audio-only declaration must NOT read as "text only"). A present disclosure always yields at
+ * least text-only when image is absent -- so an explicit text-only listing can strip an image
+ * claim.
  */
 function declaredCoreInput(raw: readonly string[] | undefined): InputModalities | undefined {
   if (raw === undefined) return undefined
@@ -1991,25 +1828,13 @@ function declaredCoreInput(raw: readonly string[] | undefined): InputModalities 
 }
 
 /**
- * Resolve the suggestion for one model on one route, fusing the available
- * signals by confidence:
- *
- *   L1  endpoint listing signal (when supplied) -- answers "does it reason at
- *       all" and, independently, "what does it accept": an explicit false
- *       wins the effort ladder outright (suggest false, high); a modality
- *       disclosure or a context length feeds those parts regardless;
- *   L2  knowledge base -- the ONLY source of wire spellings and compat, plus
- *       modality/capacity references when the endpoint stays silent;
- *   L3  name heuristic -- a low-confidence image guess for vision-flavored
- *       ids when both sources above are silent;
- *   L4  protocol inference -- level-ladder skeleton when nothing better exists.
- *
- * @param modelId - the model id (or display name) to match.
- * @param route - route facts used when the knowledge base misses; its
- *   displayName participates in knowledge-base matching.
- * @param endpoint - optional raw-listing facts for this model (from the
- *   host's same-origin probe route); omit when the endpoint was not asked.
- * @returns a suggestion (always derivable -- protocol inference has a fallback).
+ * L1 endpoint listing signal (when supplied) -- answers "does it reason at all" and,
+ * independently, "what does it accept": an explicit false wins the effort ladder outright (suggest
+ * false, high); a modality disclosure or a context length feeds those parts regardless; L2
+ * knowledge base -- the ONLY source of wire spellings and compat, plus modality/capacity
+ * references when the endpoint stays silent; L3 name heuristic -- a low-confidence image guess for
+ * vision-flavored ids when both sources above are silent; L4 protocol inference -- level-ladder
+ * skeleton when nothing better exists.
  */
 export function suggestEfforts(
   modelId: string,

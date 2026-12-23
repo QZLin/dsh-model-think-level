@@ -26,55 +26,41 @@ import { dirname, join } from 'node:path'
 import { harnessHome } from './key-index.js'
 import { ORDER_FILE } from './constants.js'
 
-/** The whole synced ordering state, stamped by the writing client. */
 export interface UiOrderDocument {
   readonly version: 1
-  /**
-   * Epoch ms of the writing client's last ORDER CHANGE — set by the browser
-   * at change time, not by the host at write time, so machines can arbitrate
-   * which side is newer. Zero means "unstamped" (a hand-made file).
-   */
   readonly savedAt: number
-  /** The dragged provider-row sequence, first row first. */
   readonly providerOrder: readonly string[]
-  /** Every provider's dragged model-row sequence, keyed by provider id. */
   readonly modelOrder: Readonly<Record<string, readonly string[]>>
   /**
-   * The provider ids switched OFF on the Models page. The DISABLED set, not
-   * the enabled one — an empty list means "everything is on", which is a real
-   * state a machine can hold and another machine must be able to adopt, not
-   * the absence of an opinion.
+   * The provider ids switched OFF on the Models page. The DISABLED set, not the enabled one — an
+   * empty list means "everything is on", which is a real state a machine can hold and another
+   * machine must be able to adopt, not the absence of an opinion.
    */
   readonly providersDisabled: readonly string[]
 }
 
-/** A fresh, empty document. */
 export function emptyUiOrder(): UiOrderDocument {
   return { version: 1, savedAt: 0, providerOrder: [], modelOrder: {}, providersDisabled: [] }
 }
 
-/** Absolute path of the document beside the key index. */
 export function uiOrderFilePath(home: string = harnessHome()): string {
   return join(home, 'dsh-model-think-level', ORDER_FILE)
 }
 
-/** One id, cleaned to the shape an order can carry. */
 function normalizeId(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const id = value.trim()
   return id.length === 0 ? undefined : id
 }
 
-/** An id sequence, de-duplicated keeping the first occurrence's position. */
 function normalizeIds(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   return [...new Set(value.map(normalizeId).filter((id): id is string => id !== undefined))]
 }
 
 /**
- * Parse an already-decoded payload, dropping whatever does not fit. Never
- * throws: this file is a UI preference, so a corrupt one is an empty one.
- * @param raw - the decoded JSON value (or anything else).
+ * Parse an already-decoded payload, dropping whatever does not fit. Never throws: this file is a
+ * UI preference, so a corrupt one is an empty one.
  */
 export function parseUiOrder(raw: unknown): UiOrderDocument {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return emptyUiOrder()
@@ -104,13 +90,9 @@ export function parseUiOrder(raw: unknown): UiOrderDocument {
 }
 
 /**
- * Fold a (possibly partial) payload over a current document: a field the
- * payload carries in a usable shape replaces the stored one, every other
- * field keeps the stored value. A writer that can only name what it knows —
- * or a corrupted body — therefore can never blank a good file.
- * @param current - the stored document.
- * @param patch - the incoming payload, as posted by the client.
- * @param at - the savedAt to stamp when the payload carries no usable one.
+ * Fold a (possibly partial) payload over a current document: a field the payload carries in a
+ * usable shape replaces the stored one, every other field keeps the stored value. A writer that
+ * can only name what it knows — or a corrupted body — therefore can never blank a good file.
  */
 export function mergeUiOrder(current: UiOrderDocument, patch: unknown, at: number): UiOrderDocument {
   if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return current
@@ -134,9 +116,8 @@ export function mergeUiOrder(current: UiOrderDocument, patch: unknown, at: numbe
 }
 
 /**
- * Read the document. Never throws: an absent file and an unreadable one both
- * mean "nothing stored yet" — the client decides whether to adopt or to seed.
- * @param file - document path (tests pass a temp file).
+ * Read the document. Never throws: an absent file and an unreadable one both mean "nothing stored
+ * yet" — the client decides whether to adopt or to seed.
  */
 export function readUiOrder(file: string = uiOrderFilePath()): UiOrderDocument {
   try {
@@ -146,7 +127,6 @@ export function readUiOrder(file: string = uiOrderFilePath()): UiOrderDocument {
   }
 }
 
-/** Write the document at one path, atomically. */
 export function writeUiOrder(document: UiOrderDocument, file: string = uiOrderFilePath()): void {
   mkdirSync(dirname(file), { recursive: true })
   const temporary = `${file}.${process.pid}.tmp`
@@ -163,14 +143,12 @@ export function writeUiOrder(document: UiOrderDocument, file: string = uiOrderFi
   }
 }
 
-/** The payload's own stamp, when it carries a usable one (0 and junk mean none). */
 function savedAtOf(patch: unknown): number | undefined {
   if (typeof patch !== 'object' || patch === null) return undefined
   const at = (patch as Record<string, unknown>)['savedAt']
   return typeof at === 'number' && Number.isFinite(at) && at > 0 ? at : undefined
 }
 
-/** Whether two documents say the same thing, their stamps aside. */
 export function sameUiOrderContent(left: UiOrderDocument, right: UiOrderDocument): boolean {
   const shape = (document: UiOrderDocument): string => JSON.stringify([
     document.providerOrder,
@@ -181,10 +159,9 @@ export function sameUiOrderContent(left: UiOrderDocument, right: UiOrderDocument
 }
 
 /**
- * Read, fold a payload over it, and write back — the POST route's whole body.
- * The read and the write bracket one synchronous section, so two overlapping
- * requests cannot interleave the read-modify-write.
- * @returns the document as it now stands on disk.
+ * Read, fold a payload over it, and write back — the POST route's whole body. The read and the
+ * write bracket one synchronous section, so two overlapping requests cannot interleave the
+ * read-modify-write.
  */
 export function commitUiOrder(patch: unknown, at: number, file: string = uiOrderFilePath()): UiOrderDocument {
   const next = mergeUiOrder(readUiOrder(file), patch, at)
@@ -193,20 +170,12 @@ export function commitUiOrder(patch: unknown, at: number, file: string = uiOrder
 }
 
 /**
- * The guarded fold the route uses: a payload that is not NEWER than the stored
- * document may not rewrite it.
- *
- * `savedAt` is the arbitration every machine shares, so a push that carries an
- * older (or the same) stamp with different content is a page that never saw the
- * newer file — a second computer, or a tab whose boot answer arrived late. Letting
- * it write would flip the stored order and the switches back to what that page
- * still held, which is exactly how a disabled set "un-syncs" itself. The answer
- * tells the sender it lost, and carries the document that actually won so it can
- * adopt it instead of retrying.
- * @param patch - the posted payload.
- * @param at - the stamp to use when the payload carries none.
- * @param file - document path (tests pass a temp file).
- * @returns the stored document, and whether the payload was refused as stale.
+ * `savedAt` is the arbitration every machine shares, so a push that carries an older (or the same)
+ * stamp with different content is a page that never saw the newer file — a second computer, or a
+ * tab whose boot answer arrived late. Letting it write would flip the stored order and the
+ * switches back to what that page still held, which is exactly how a disabled set "un-syncs"
+ * itself. The answer tells the sender it lost, and carries the document that actually won so it
+ * can adopt it instead of retrying.
  */
 export function commitUiOrderGuarded(patch: unknown, at: number, file: string = uiOrderFilePath()): { document: UiOrderDocument, stale: boolean } {
   const current = readUiOrder(file)

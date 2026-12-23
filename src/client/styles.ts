@@ -1,11 +1,9 @@
 /**
- * Stylesheet for the injected editor. Deliberately tiny
- * and self-contained: it is injected into the settings panel and must not
- * collide with the official Models page classes, so every selector is prefixed
- * `bre-`. Uses CSS variables for theme awareness where the host provides them.
+ * Stylesheet for the injected editor. Deliberately tiny and self-contained: it is injected into
+ * the settings panel and must not collide with the official Models page classes, so every selector
+ * is prefixed `bre-`. Uses CSS variables for theme awareness where the host provides them.
  */
 
-/** The stylesheet text, inserted once into <head> by the client apply(). */
 export const STYLES = `
 /* ---- Quiet Precision: the plugin's own token layer ----
    Every value below is a HOST design-platform token (--dsw-*) with the light
@@ -28,11 +26,7 @@ body {
   --bre-ink-1: var(--bre-ink);
   --bre-ink-2: var(--dsw-alias-label-secondary, #61666b);
   --bre-ink-3: var(--dsw-alias-label-tertiary, #81858c);
-  /* label-dimmed is the host's disabled/skeleton tone — bluish-200 #e1e5ee on
-     white, bluish-750 #43454a on #292929. Invisible as body copy, and it was what
-     every placeholder and muted value inherited. Dimmed now stops at tertiary, and
-     hint copy gets its own token a step darker so descriptions read without
-     competing with real values. */
+
   --bre-ink-4: var(--dsw-alias-label-tertiary, #81858c);
   --bre-ink-hint: var(--dsw-alias-label-secondary, #61666b);
   --bre-surface: var(--dsw-alias-bg-base, #ffffff);
@@ -100,10 +94,7 @@ body[data-ds-dark-theme] {
   --bre-accent-weak: #1e335c;
   --bre-accent-line: #7aaaff40;
   --bre-accent-glow: #7aaaff26;
-  /* Success/warn tints have to be repainted, not inherited: a 10% mint wash on
-     a #353638 card is invisible, and #157a43 as 11px text on a dark card is
-     unreadable. Dark therefore swaps roles — deep fill, light ink — which is
-     exactly how the accent family above behaves. */
+
   --bre-ok-ink: #6ad391;
   --bre-ok-weak: #17301f;
   --bre-warn-weak: #35281a;
@@ -124,20 +115,14 @@ body[data-ds-dark-theme] {
   grid-column: 1 / -1;
   min-width: 0;
 }
-/* The slot wrapper is a plain column: the master thinking switch sits in it,
-   directly above the card it gates. */
+
 .bre-effort-editor {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin: 8px 0 4px;
 }
-/* The 思考强度 panel proper — rendered only while the master switch is on.
-   User item 8: the 0.5px outline goes away — 框里画框, a frame drawn inside a
-   frame, was the complaint. User item 3 then dropped the tinted fill too: the
-   editor sits INSIDE the official card, so a grey slab read as a second card
-   nested in the first. The panel now paints the same fill as the host's own
-   row cards and takes its structure from spacing alone. */
+
 .bre-effort-card {
   display: flex;
   flex-direction: column;
@@ -148,18 +133,14 @@ body[data-ds-dark-theme] {
   background: var(--dsw-alias-settings-card-fill, #ffffff);
   box-sizing: border-box;
 }
-/* 支持模态, above the thinking switch. The same 15px inset as the card below
-   so its label lines up with the card's sections and with the switch. */
+
 .bre-effort-modality {
   display: flex;
   flex-direction: column;
   gap: 7px;
   padding: 0 15px;
 }
-/* The editor's one-line head: the master switch with its title, the declared
-   state, and the applied suggestion's provenance pill. The card below pads
-   its content 15px in; without the same inset the switch sits on the card's
-   outer edge, left of every section under it. */
+
 .bre-effort-top {
   display: flex;
   align-items: center;
@@ -179,18 +160,13 @@ body[data-ds-dark-theme] {
   color: var(--bre-ink-3);
 }
 .bre-effort-title {
-  /* The section title reads as the panel's own heading: primary ink at the
-     design's 13/500, not a grey caption — it names the row, the hints under
-     it carry the explanation. The headers pane borrows the same face. */
+
   font-size: 13px;
   font-weight: 500;
   letter-spacing: -0.005em;
   color: var(--bre-ink);
 }
-/* The master switch, at the board's small size: a 28x16 track with a 12px knob.
-   The native checkbox stays — it is the accessible control, it keeps the row
-   keyboard-operable, and it is what the tests click — but it is transparent and
-   stretched over the track it drives. */
+
 .bre-thinking-switch {
   position: relative;
   display: inline-flex;
@@ -294,11 +270,7 @@ body[data-ds-dark-theme] {
   flex-wrap: wrap;
   gap: 6px;
 }
-/* The level ladder and the modality pair share one pill face: 28px, an
-  8px corner and a hairline stroke, so a row of them reads as one control. The
-  armed pill is the DESIGN's selection — accent tint, accent edge, accent ink,
-  and NO tick (选中的档位高亮即可，无需对勾: a second glyph would also shift the
-  row's width every time a level is clicked). */
+
 .bre-lvl {
   appearance: none;
   display: inline-flex;
@@ -333,18 +305,13 @@ body[data-ds-dark-theme] {
   color: var(--bre-accent-ink);
   font-weight: 500;
 }
-/* A level the stored ladder names but this draft leaves unarmed: still
-   clickable, simply standing back (the board's is-dim state). */
+
 .bre-lvl.is-dim { opacity: 0.45; }
-/* The modality pair: the glyph is the identity, so it takes the wider padding
-   and carries its own ink — quiet when the declaration does not include it, the
-   accent when it does. */
+
 .bre-lvl--opt { gap: 6px; padding: 0 11px; }
 .bre-lvl--opt svg { flex: none; color: var(--bre-ink-3); }
 .bre-lvl--opt.is-on svg { color: var(--bre-accent); }
-/* The slider's head, written above the track (进度条上方：思考等级 + 当前等级):
-   the section name on the left, the level under the thumb on the right. One
-   accent, so the value reads as "this is the current setting", not as a rank. */
+
 .bre-effort-slider-head {
   display: flex;
   align-items: baseline;
@@ -406,9 +373,7 @@ body[data-ds-dark-theme] {
   background: var(--bre-accent);
   pointer-events: none;
 }
-/* The remaining stops, sunk into the track as 2px holes. Painted white on the
-   light theme and near-black on the dark one: they are holes, not dots, so they
-   take the surface colour rather than an ink colour. */
+
 .bre-effort-slider-tick {
   position: absolute;
   top: 50%;
@@ -431,9 +396,7 @@ body[data-ds-dark-theme] {
   background: var(--bre-surface);
   box-shadow: 0 0 0 1px var(--bre-accent-line), 0 1px 3px #0f11152e;
   pointer-events: none;
-  /* User item 4: a committed level used to teleport the thumb. The two settling
-     nodes glide instead — and the glide is switched off the moment the pointer
-     takes the track, or the drag itself would lag one frame behind the finger. */
+
   transition: left var(--bre-t) var(--bre-ease);
 }
 .bre-effort-slider-fill {
@@ -465,10 +428,7 @@ body[data-ds-dark-theme] {
   color: var(--bre-accent-ink);
   font-weight: 600;
 }
-/* A section of the panel: the label row, the hint that explains it, and the
-   control group. The board spaces the three at 9px, and gives the label row a
-   22px floor so a section with a trailing action still lines up with one that
-   has none. */
+
 .bre-effort-sec {
   display: flex;
   flex-direction: column;
@@ -486,11 +446,7 @@ body[data-ds-dark-theme] {
   letter-spacing: -0.005em;
   color: var(--bre-ink-2);
 }
-/* User item 8: the explanation moved OUT of the label row. As an ellipsised
-   fragment beside the label it was unreadable at the disclosure's width; on its
-   own line at 11/16 the whole sentence fits, which is what the board draws.
-   It now follows the pills (the board's order: heading, control, note), so it
-   keeps no top margin of its own — the section's 6px gap is the whole spacing. */
+
 .bre-effort-hint {
   font-size: 11px;
   line-height: 16px;
@@ -498,8 +454,7 @@ body[data-ds-dark-theme] {
   color: var(--bre-ink-4);
 }
 .bre-effort-grow { flex: 1 1 auto; min-width: 0; }
-/* The label row's trailing action (自动适配): the board's quiet button — 26px,
-   a hairline, quiet ink — not a link. */
+
 .bre-effort-adapt {
   flex: none;
   display: inline-flex;
@@ -523,8 +478,7 @@ body[data-ds-dark-theme] {
 }
 .bre-effort-adapt:disabled { opacity: 0.5; cursor: default; }
 .bre-effort-adapt svg { flex: none; color: var(--bre-accent); }
-/* The quiet link that unfolds the armed levels' wire spellings: 22px tall at
-   11.5px, hanging at the left edge of the group it opens. */
+
 .bre-effort-wiretoggle {
   align-self: flex-start;
   display: inline-flex;
@@ -543,9 +497,7 @@ body[data-ds-dark-theme] {
 .bre-effort-wiretoggle:hover:not(:disabled) { color: var(--bre-ink); }
 .bre-effort-wiretoggle:disabled { opacity: 0.5; cursor: default; }
 .bre-effort-wiretoggle svg { flex: none; }
-/* The wire spellings: the board's own block — a white sheet on the sunken panel,
-   one 92px name column and one value column per armed level, the value set in
-   the code face so a spelling's punctuation is legible. */
+
 .bre-wire {
   display: flex;
   flex-direction: column;
@@ -578,8 +530,7 @@ body[data-ds-dark-theme] {
   gap: 18px;
   align-items: start;
 }
-/* The card with the thinking switch off: the two token counts stand alone, so
-   the slab tightens to their own height and keeps the same 15px inset. */
+
 .bre-effort-card--capacity {
   gap: 9px;
   padding: 11px 15px 12px;
@@ -604,7 +555,7 @@ body[data-ds-dark-theme] {
   border-color: var(--bre-accent);
   box-shadow: 0 0 0 3px var(--bre-accent-glow);
 }
-/* A hairline between the panel's groups (the board's eff-sep). */
+
 .bre-effort-sep {
   height: 1px;
   margin: 0;
@@ -616,9 +567,7 @@ body[data-ds-dark-theme] {
   gap: 8px;
   justify-content: flex-end;
 }
-/* The panel's only action is 放弃修改, and the board draws it as a ghost — no
-   border, no fill, quiet ink — so the row does not end on a second button-shaped
-   promise beside the card's own 保存. */
+
 .bre-effort-actions .bre-secondary-button {
   height: 28px;
   padding: 0 10px;
@@ -709,14 +658,12 @@ body[data-ds-dark-theme] {
   font-size: 14px;
   line-height: 22px;
 }
-/* Dimmed directly would be the host's skeleton tone (#e1e5ee) — the same trap the
-   ink tokens now route around; placeholders read at tertiary like every other one. */
+
 .bre-text-input::placeholder { color: var(--bre-ink-4); }
 .bre-select:focus, .bre-text-input:focus {
   outline: none;
   border-color: var(--dsw-alias-brand-primary);
-  /* The redesign's focus token: brand border over a soft brand halo, so the
-     focused field reads at a glance without a hard outline. */
+
   box-shadow: 0 0 0 3px var(--bre-accent-glow);
 }
 .bre-select:disabled, .bre-text-input:disabled { opacity: 0.6; cursor: default; }
@@ -734,10 +681,7 @@ body[data-ds-dark-theme] {
   background-size: 12px 12px;
 }
 .bre-error { color: var(--dsw-alias-state-error-primary); }
-/* The two capacities are EDITABLE fields, not a footnote (user request: 上下文
-  参数/最大长度这两个参数需要可以配置): each is the row's own official input,
-  mirrored here, so the label sits above a sunken field with the unit inside it.
-  Blank is a value — 沿用目录值 — which is why the placeholder says so. */
+
 .bre-effort-caps {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -785,21 +729,14 @@ body[data-ds-dark-theme] {
   letter-spacing: 0.02em;
   color: var(--bre-ink-4);
 }
-/* A warning note: the board keeps the sentence in quiet ink and puts the colour
-   on the glyph alone, so a panel with two warnings does not read as two alarms.
-   The headers pane has no glyph in its notes and re-colours them for itself. */
+
 .bre-effort-note.bre-warn {
   color: var(--bre-ink-3);
 }
 .bre-effort-note.bre-warn svg { color: var(--bre-warn); }
-/* ---- Composer model menu (mounted inside the OFFICIAL menu) ----
-   The body and host sizing follow HanaAyane's dsh-reasoning-effort (MIT).
-   The model and reasoning-level rows below use the current row/list UI. */
+
 .bre-slider-body {
-  /* The replicated popover body. The official menu shell carries padding: 4px
-     (ModelSelect.module.css), so pull the replica flush to the box. overflow
-     stays VISIBLE: an open list is laid out inside the body, so nothing ever
-     has to escape it, and the rows' own hover radius needs no clipping. */
+
   overflow: visible;
   margin: -4px;
   padding: 8px;
@@ -807,9 +744,7 @@ body[data-ds-dark-theme] {
   flex-direction: column;
   gap: 8px;
 }
-/* The official menu is content-sized; while the replicated popover body is
-   live, its box takes the upstream .re-model-menu width. The class is added
-   by the mount and removed when the slider is switched off. */
+
 .bre-model-menu-host {
   width: min(340px, calc(100vw - 32px));
   min-width: 0;
@@ -834,24 +769,13 @@ body[data-ds-dark-theme] {
   white-space: nowrap;
 }
 
-/* ---- Model switcher body ----
-   One quiet head names the current model; the provider and model columns are
-   ALWAYS visible (no drill-in row); a resident search box sits above them; the
-   reasoning level is switched in place on a single-accent track. No panel ever
-   opens or closes, so the body's height is settled at mount and the commit paths
-   carry no re-measure dance.
 
-   The redesign's two rules on this surface: no boxed-in-box (the only strokes
-   are the search's focus ring and one hairline between the columns), and one
-   accent, spent only on "this is the selection". */
 .bre-card {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-/* The head: a small caps-free label on the left, the current model pushed right
-   with its provider muted behind it. The level used to be repeated here as a
-   pill; it now lives once, in the footer, where it is also editable. */
+
 .bre-menu-head {
   display: flex;
   align-items: center;
@@ -958,8 +882,7 @@ body[data-ds-dark-theme] {
   color: var(--bre-ink);
 }
 .bre-menu-search-clear svg { width: 12px; height: 12px; }
-/* The provider cell's model count, where the drill chevron used to sit: the
-   columns are always open, so the number is the only fact a chevron added. */
+
 .bre-provider-count {
   flex: none;
   margin-left: auto;
@@ -967,13 +890,9 @@ body[data-ds-dark-theme] {
   font-variant-numeric: tabular-nums;
   color: var(--bre-ink-hint);
 }
-/* While the search holds a query the model column lists matches across every
-   provider; the muted prefix says which one each row belongs to. */
+
 .bre-option-origin { color: var(--bre-ink-hint); }
-/* The footer: the reasoning level switched IN PLACE — its name on the left and
-   the level under the thumb on the right, above a 6px track whose stops are
-   tick marks and whose names are written under it. The track spans the full
-   width, so each name sits under its own stop whatever the ladder's size. */
+
 .bre-menu-foot {
   display: flex;
   flex-direction: column;
@@ -986,14 +905,7 @@ body[data-ds-dark-theme] {
   min-width: 0;
 }
 .bre-menu-slider:focus-within { outline: none; }
-/* Layout only — it deliberately paints NO background, border, radius or
-   overflow clip. The replica is mounted inside the OFFICIAL menu, and that
-   shell already draws its own surface (MenuSurface: a [data-menu-material]
-   panel whose .material child paints --dsw-menu-surface-fill, i.e.
-   --dsw-specific-menu, under backdrop-filter: var(--dsw-menu-backdrop-filter),
-   rounded by --dsw-radius-lg and outlined by --dsw-elevation-prominent).
-   A second opaque card in here shows that official surface as a grey frame
-   around it — two stacked surfaces where every other menu in the app has one. */
+
 .bre-row-label {
   flex: none;
   font-size: 11.5px;
@@ -1087,18 +999,13 @@ body[data-ds-dark-theme] {
     color var(--bre-t) var(--bre-ease),
     opacity var(--bre-t) var(--bre-ease);
 }
-/* The provider cell reads one step quieter than its models: it is the index, the
-   models are the content. */
+
 .bre-provider { gap: 4px; color: var(--bre-ink-2); }
 .bre-option:hover:not(:disabled),
 .bre-provider:hover:not(:disabled) {
   background: var(--bre-hover);
 }
-/* User item 4 (the model list "went grey and flashed"): the row dim used to land
-   and lift with no transition, so it read as a hard blink on every pick. It is
-   also a gentler step now — .55 read as "disabled", which is not what a pick
-   in flight means. Opacity is in the transition list above, so the fade is the
-   same 160ms every other state change on the row uses. */
+
 .bre-option:disabled,
 .bre-provider:disabled { cursor: default; opacity: .72; }
 .bre-option:focus-visible,
@@ -1113,9 +1020,7 @@ body[data-ds-dark-theme] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The selection: one accent tint, accent ink, and a 2px bar on the column's own
-   edge — the bar is what keeps "open provider" readable once the row is tinted
-   (a tint alone at 10% is a whisper in a 104px column). */
+
 .bre-option.is-active {
   background: var(--bre-accent-weak);
   color: var(--bre-accent-ink);
@@ -1136,12 +1041,10 @@ body[data-ds-dark-theme] {
   background: var(--bre-accent);
 }
 .bre-provider.is-open .bre-provider-count { color: var(--bre-accent); opacity: .7; }
-/* The provider of the CURRENT model keeps its name at full weight, so the column
-   says where the selection lives even when another provider is open. */
+
 .bre-provider.is-current .bre-option-name { font-weight: 600; color: var(--bre-ink); }
 .bre-provider.is-open.is-current .bre-option-name { color: var(--bre-accent-ink); }
-/* Capability badges on a model row (image input / thinking). Muted so the name
-   stays the brightest thing in the row; the badge's own title carries the copy. */
+
 .bre-option-tags {
   flex: none;
   display: inline-flex;
@@ -1153,9 +1056,7 @@ body[data-ds-dark-theme] {
 .bre-option.is-active .bre-option-tags { color: var(--bre-accent); opacity: .9; }
 .bre-tag { display: inline-flex; align-items: center; }
 .bre-tag-icon { display: block; width: 13px; height: 13px; }
-/* The declared context window, spelled the way catalogues do (128K, 1M).
-   Tabular digits so a column of them compares at a glance; muted like the
-   badges, with its own title carrying the field copy. */
+
 .bre-option-cap {
   flex: none;
   color: var(--bre-ink-3);
@@ -1211,7 +1112,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
   user-select: none;
   box-sizing: border-box;
 }
-/* upstream re-model-error: the directory/store error line under the row */
+
 .bre-model-error {
   margin: 8px;
   padding: 8px 10px;
@@ -1220,9 +1121,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
   background: var(--bre-danger-weak);
   font-size: 11px;
 }
-/* ---- Models-page slider toggle (boxed setting item) ----
-   Item form ported VERBATIM from upstream .re-setting-row; the surrounding
-   box is the requested container (border only, transparent background). */
+
 .bre-slider-setting {
   margin-top: 12px;
   padding: 0 14px;
@@ -1286,7 +1185,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
 }
 .bre-slider-setting-switch.is-on .bre-slider-setting-switch-knob { transform: translateX(16px); }
 
-/* Model selection search box */
+
 .bre-model-search-box {
   display: flex;
   flex-direction: column;
@@ -1388,21 +1287,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
   user-select: none;
 }
 
-/* ---- Request-header section (issue #12). Mounted through the official
-   settings.models.provider-card seat, so it sits in the card's own layout
-   rather than a disclosure grid.
 
-   Every value below was MEASURED off the official Models page's own controls
-   in DSH 0.1.7-rc.2 rather than guessed, and each is expressed through the same
-   --dsw-alias-* token the host paints with, so a theme switch (light/dark)
-   repaints this section along with the page:
-
-     provider card   radius 20px, 1px var(--dsw-alias-settings-card-stroke)
-     editor action   save = filled var(--dsw-alias-button-primary-fill), h36,
-                     radius 12px, 0 14px, 14px; cancel = 1px border, same box
-     row action      h28, radius 8px, 0 10px, 12px, 1px border
-     text link       h21, radius 4px, 2px 6px, 12px, link-blue label
-     text input      radius 12px, 0 10px, 1px var(--dsw-alias-border-l3)  ---- */
 /* The provider-card slot's wrapper.
    The official slot mounts us inside a display:contents container, so our own
    root IS a flex item of the card row — and the row lays its children out with
@@ -1426,9 +1311,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  /* The card lays its own children out with a 12px gap and no dividers; this
-     section is an addition to that column, so it separates itself the same way
-     the host separates card sections — a hairline on the card's own stroke. */
+
   border-top: 1px solid var(--dsw-alias-border-l2, #0000001a);
   padding-top: 12px;
 
@@ -1454,8 +1337,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
 .bre-headers-host[data-edit="1"] .bre-headers {
   display: flex;
 }
-/* The collapsed heading is the section's identity while the card is being
-   edited: title, configured count, and the › that opens the details. */
+
 .bre-headers-disclosure {
   display: flex;
   align-items: center;
@@ -1481,7 +1363,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
   transition: transform 150ms ease;
 }
 .bre-headers[data-open="1"] .bre-headers-chevron { transform: rotate(90deg); }
-/* How many entries are configured — the one fact worth showing while closed. */
+
 .bre-headers-count {
   min-width: 16px;
   padding: 0 5px;
@@ -1492,9 +1374,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
   line-height: 16px;
   text-align: center;
 }
-/* The head is a plain title row on the card's own white — the tinted strip it
-   used to be drew a second bar inside the card (user item 3). 全部清空 sits at
-   the far right, blue like the host's other text actions. */
+
 .bre-headers-head {
   display: flex;
   align-items: center;
@@ -1526,9 +1406,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
   gap: 8px;
 }
 
-/* Columns and rows share one grid so the captions sit over their inputs. The
-   row itself is bare: the inputs are the boxes, a second border around the
-   pair was the old "framed row" look (board image 4). */
+
 .bre-headers-columns,
 .bre-headers-row {
   display: grid;
@@ -1646,30 +1524,18 @@ body:not([data-ds-dark-theme]) .bre-tip {
 .bre-headers-actions .bre-secondary-button:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover, #2631480f);
 }
-/* The row that closes the pane. In the fold it gets room, not a rule: the pane
-   already carries its divider on its title row, so a line here would draw a
-   second one with nothing between them to divide. */
+
 .bre-headers-actions {
   padding-top: 12px;
 }
 
-/* Under the tabs the row is the card's ONLY commit row — the takeover hides the
-   official footer's body on this pane — so it wears the footer dress the other
-   two panes inherit from the official row: one hairline above, the pair
-   right-aligned beneath it, matching that row's 6px margin / 12px padding / 1px
-   hairline (the padding is the base rule's, just above). The advanced pane's
-   保存 was the only commit button without that divider. The rule belongs to the
-   row that carries the pane's own save: the deferred variant (the
-   create-provider card) has none and commits with the card's kept footer row,
-   which already wears its own divider — a line here would stack a second one
-   directly above it. */
+
 .bre-headers[data-bre-region='advanced'] .bre-headers-actions:has(.bre-primary-button) {
   margin-top: 6px;
   border-top: 1px solid var(--dsw-alias-border-l2, #0000001a);
 }
 
-/* The row actions and the section's Edit affordance: the official 28px
-   bordered small button, and the 21px blue text link the model rows use. */
+
 .bre-headers-row .bre-link-button {
   height: 28px;
   padding: 2px 8px;
@@ -1701,8 +1567,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
   font-size: 12px;
 }
 
-/* The section's own fields, on the official input box: 38px tall and full
-   width, so the pair reads as one table row like board image 4. */
+
 .bre-headers-edit input.bre-text-input {
   max-width: none;
   height: 38px;
@@ -1721,7 +1586,7 @@ body:not([data-ds-dark-theme]) .bre-tip {
 }
 .bre-headers-edit input.bre-text-input:disabled { opacity: 0.6; cursor: default; }
 
-/* Status copy and the coexistence warnings, on the host's own state colours. */
+
 .bre-headers .bre-effort-note.bre-warn { color: var(--dsw-alias-state-warn-label, #dd8629); }
 .bre-headers .bre-effort-message.bre-success { color: var(--dsw-alias-state-success-primary, #22c55e); }
 .bre-headers .bre-effort-message.bre-error { color: var(--dsw-alias-state-error-primary, #ec1313); }
@@ -1739,20 +1604,16 @@ body:not([data-ds-dark-theme]) .bre-tip {
   }
 }
 
-/* ---- Provider row reordering (Models page) ---- */
 
-/* The whole row header is the drag handle: an 18px grip is a poor thing to
-   have to hit, so a drag may start anywhere on the header that is not one of
-   the card's own controls (those keep their own cursor, declared below). */
+
+
 li[data-bre-row-head='1'] { cursor: grab; }
 li[data-bre-row-head='1']:active { cursor: grabbing; }
 li[data-bre-row-head='1'] button,
 li[data-bre-row-head='1'] a,
 li[data-bre-row-head='1'] input { cursor: pointer; }
 
-/* The grip is mounted as the first child of that header, so it reads as part
-   of the row rather than as a control bolted beside it. It is also the button
-   that reorders by keyboard. */
+
 .bre-drag-grip {
   display: inline-flex;
   align-items: center;
@@ -1782,8 +1643,7 @@ li[data-bre-row-head='1'] input { cursor: pointer; }
 
 .bre-drag-grip:active { cursor: grabbing; }
 
-/* What the pointer carries: the browser's own drag image would be a screenshot
-   of a whole card, so we hand it this chip with the provider name instead. */
+
 .bre-drag-ghost {
   position: fixed;
   display: inline-flex;
@@ -1811,11 +1671,10 @@ li[data-bre-row-head='1'] input { cursor: pointer; }
 
 .bre-drag-ghost svg { color: var(--dsw-alias-label-tertiary, #81858c); }
 
-/* The row the drag is carrying: still in place, visibly the one in hand. */
+
 li.bre-row-dragging { opacity: .5; }
 
-/* The row the pointer would drop it on — a secondary cue; the insertion line
-   below is the one that says which side. */
+
 li.bre-row-drop-target { border-color: var(--dsw-alias-brand-primary); }
 
 /* The insertion line. A fixed overlay on the body, never a child of the list
@@ -1835,8 +1694,7 @@ li.bre-row-drop-target { border-color: var(--dsw-alias-brand-primary); }
   z-index: 1200;
 }
 
-/* The row slide (a FLIP pass driven from the script) is motion; drop it for a
-   reader who asked for less. */
+
 @media (prefers-reduced-motion: reduce) {
   li[data-bre-row-provider] { transition: none !important; }
 }
@@ -1846,7 +1704,7 @@ li.bre-row-drop-target { border-color: var(--dsw-alias-brand-primary); }
   .bre-drag-ghost { max-width: 180px; font-size: 12px; }
 }
 
-/* ---- Model rows inside one provider's editor (Models page) ---- */
+
 
 /* The official model row is a four-column grid (id, display name, two icon
    buttons). Our grip is a fifth child, so the grid needs a leading track to
@@ -1858,19 +1716,14 @@ li.bre-row-drop-target { border-color: var(--dsw-alias-brand-primary); }
   grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) auto auto;
 }
 
-/* A model row is a grid of inputs, so only the grip drags: the row keeps its
-   text cursor and its own click behaviour. The grip takes the height of the
-   row's controls, so the pointer has a real target inside a 6px-gap grid. */
+
 .bre-model-grid > .bre-drag-grip {
   width: 22px;
   height: 16px;
   margin-right: 0;
 }
 
-/* DSH 0.3 renders its own native model drag indicator (span.modelGrip with a
-   six-dot SVG inside) and modelDragHandle on folded model rows. Replace that
-   dot glyph with the same three horizontal bars (width > height, 14x10) used by
-   provider and key drag grips while keeping native drag behaviour untouched. */
+
 .bre-tabbed :is([class*="modelGrip"], [class*="modelDragHandle"]) {
   width: 14px;
   height: 10px;
@@ -1892,14 +1745,11 @@ li.bre-row-drop-target { border-color: var(--dsw-alias-brand-primary); }
     linear-gradient(currentColor, currentColor) 0 calc(100% - 0.5px) / 100% 1.4px no-repeat;
 }
 
-/* The engine paints the carried row and the row under the pointer with the same
-   classes it uses on a provider card; the official model entry carries the
-   border, so the drop cue has to land there rather than on the list item. */
+
 div.bre-row-dragging { opacity: .5; }
 [class*="modelEntry"].bre-row-drop-target { border-color: var(--dsw-alias-brand-primary); }
 
-/* The row slide (a FLIP pass driven from the script) is motion; drop it for a
-   reader who asked for less. */
+
 @media (prefers-reduced-motion: reduce) {
   [data-bre-row-model] { transition: none !important; }
 }
@@ -1914,11 +1764,9 @@ div.bre-row-dragging { opacity: .5; }
   pointer-events: none;
 }
 
-/* ---- Provider enable switch (Models page) ---- */
 
-/* Leads the row's own action group (which is pushed right by margin-left:auto),
-   in front of the card's buttons, so the destructive one stays last. The knob is
-   a pseudo element: no extra node for the official section's tree to trip over. */
+
+
 .bre-provider-switch {
   position: relative;
   flex: 0 0 auto;
@@ -1958,9 +1806,7 @@ div.bre-row-dragging { opacity: .5; }
   outline-offset: 2px;
 }
 
-/* A provider that is switched off stays on the page — this is the only place it
-   can be switched back on — but it is visibly out of play. The switch itself is
-   left at full strength: it is the way back. */
+
 li.bre-row-disabled [class*="rowIdentity"],
 li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
@@ -1969,7 +1815,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   .bre-provider-switch::after { transition: none; }
 }
 
-/* ---- Provider balance chip (Models page) ---- */
+
 
 /* Leads the enable switch as context, not as a control: a quiet pill that must
    never read like a button, and never pushes the switch out of line. Tabular
@@ -2042,15 +1888,9 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   .bre-provider-balance-refresh.is-spinning svg { animation: none; }
 }
 
-/* ---- The reserved delete seat (Models page) ---- */
 
-/* A provider the host will not let the user remove renders no delete button, so
-   that row's action group — pushed right by margin-left:auto — starts further
-   right than its neighbours' and the column of buttons lines up raggedly. This
-   seat holds the place: it borrows the metrics the official button takes inside
-   an action group (.rowActions button is 28px tall / 12px / 0 10px) and the
-   dimmed treatment the host gives its own disabled buttons (opacity .4 with a
-   default cursor). It is always disabled — it is the alignment, not an action. */
+
+
 .bre-provider-delete {
   box-sizing: border-box;
   display: inline-flex;
@@ -2069,7 +1909,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   cursor: default;
 }
 
-/* ---- The folded group of switched-off providers (Models page) ---- */
+
 
 /* A switched-off provider keeps its row — that is where it is switched back on —
    but it does not have to stay in the list the user reads. The row keeps its DOM
@@ -2082,11 +1922,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    tail belongs to this stylesheet, not to the last drag that ran. */
 .bre-row-folded { order: 1001 !important; }
 
-/* The seat: the list item that carries the control, in front of the folded rows
-   and behind every provider that is switched on. It is a list item of the host's
-   own flex column — the only place from which a control can head rows inside the
-   list — and it holds no card of its own, only the quiet end of the host's text
-   scale. */
+
 .bre-provider-disabled-seat {
   box-sizing: border-box;
   order: 1000 !important;
@@ -2150,10 +1986,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    marks the card: a card the pass could not take over (the DeepSeek account
    editor) keeps that mount visible for its request-header section, and must not
    grow a bar that switches nothing. */
-/* The tab bar. The old segmented track (grey rail + lifted white pill) is
-   retired for the underline form the redesign settles on: a quiet text row over
-   one hairline, the active tab named by a brand bar under its own text — one
-   emphasis, no second surface to stack on the card's. */
+
 .bre-editor-tabs {
   display: none;
   gap: 20px;
@@ -2163,7 +1996,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   border-bottom: 1px solid var(--dsw-alias-border-l2, #0000001a);
 }
 
-/* Only a taken-over card shows the bar. */
+
 .bre-tabbed .bre-editor-tabs { display: flex; }
 
 /* ...and while the takeover is on, the mount holding that bar MUST be visible.
@@ -2176,12 +2009,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    pair. The section's own visibility stays a pane decision (below). */
 .bre-tabbed .bre-headers-host { display: block; }
 
-/* The create-provider card's CUSTOM form has no slot to render a bar into: the
-   official page dispatches the provider-card slot inside the catalogue half
-   only, so the create-card pass (injection/add-card.ts) mounts a bar of its own
-   at the top of the form. Same contract as the mount above — hidden until the
-   pass marks the card, the card's own gap rhythm once it does — so an
-   untaken-over card is exactly the official one. */
+
 .bre-create-host {
   display: none;
 }
@@ -2203,20 +2031,14 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-tabbed [class*='addCard'],
 .bre-tabbed [class*='setupCard'],
 .bre-tabbed [data-bre-editor-body],
-/* The add-provider card is not a DESCENDANT of the takeover: the takeover sits
-   inside it. The add-card pass marks the card itself, and this pair of
-   selectors is what turns its module-platform fill into the page's white. */
+
 [class*='addCard'][data-bre-add-card='1'] {
   background: var(--dsw-alias-settings-card-fill, #ffffff);
 }
 
-/* The advanced pane is whitened where its own rule is defined, further down. */
 
-/* With the custom API form the only way left to add a provider, the official
-   "How to add" switch has nothing to switch. The pass hides it ONLY once that
-   form is really up: a card that has no custom form to offer, or a takeover
-   that stepped back, keeps the switch — and with it the official explanation
-   of why the other half is unavailable. */
+
+
 .bre-add-mode-picker {
   display: none;
 }
@@ -2244,10 +2066,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-editor-tab:hover { color: var(--dsw-alias-label-primary, #0f1115); }
 
-/* The selected tab is named by the bar under its own text, not by a filled
-   pill: the indicator occupies the bar's own hairline, so no second surface
-   and no extra height. Hover on a selected tab stays put — it is already
-   where you are. */
+
 .bre-editor-tab::after {
   content: '';
   position: absolute;
@@ -2277,8 +2096,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   outline-offset: 1px;
 }
 
-/* An advanced section with no headers mount (pre-first-render, feature off)
-   offers an empty pane — the button steps aside until the mount exists. */
+
 .bre-editor-tab[hidden] { display: none; }
 
 /* Pane visibility, keyed on the card's active tab. Only the HIDING has to win
@@ -2291,15 +2109,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   display: none !important;
 }
 
-/* The provider pane's form reads as the redesign's two-column grid: the label
-   takes a fixed leading column, the control fills the rest. Promoting the
-   host label's children with display:contents keeps the label-input
-   association (the label element stays the control's parent in the DOM) while
-   letting the span and the control land in their own columns. Scoped to the
-   taken-over provider pane and the host's measured field shape, so a kernel
-   that changed its markup simply keeps its own stacked layout. The endpoint
-   field opts out: its family chip + title row is its own shape (the design's
-   endpoint row), and its title carries the 更多端点 toggle besides. */
+
 .bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):not(.bre-key-managed) {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
@@ -2324,11 +2134,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not(.bre-key-managed) > :is(p, [class*='Hint'], [class*='error'], [class*='retryBody']) { grid-column: 2; }
 .bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not(.bre-key-managed):not(:has(> label, > [class*='fieldLabel'])) > input { grid-column: 1 / -1; }
 .bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] [data-bre-endpoint-field] > input { grid-column: 2; }
-/* When an unknown protocol (e.g. Gemini API) has no OpenAI/Anthropic family
-   tag, the API address field drops data-bre-endpoint-field but still carries
-   the inline 更多端点 toggle inside its fieldLabel and extra rows under it.
-   Keep its header full-width and its input / extra rows aligned cleanly instead
-   of squeezing "API 地址 更多端点" into the 96px left column. */
+
 .bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):has([data-bre-endpoint-toggle]) {
   display: flex;
   flex-direction: column;
@@ -2348,10 +2154,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] [class*='fieldPair'] {
   grid-template-columns: minmax(0, 1fr);
 }
-/* 0.3+ EditorFooter sticky bar paints var(--dsw-alias-bg-module-platform) and
-   a 100vh ::after curtain; inside a taken-over card whose fill was unified to
-   settings-card-fill, unify the sticky footer background and neutralize the
-   unnecessary extra border-top on .editorActions inside .editorFooterSticky. */
+
 .bre-tabbed [data-bre-editor-body] [class*='editorFooterSticky'] {
   background: var(--dsw-alias-settings-card-fill, var(--bre-surface));
 }
@@ -2360,18 +2163,12 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   padding-top: 0;
   border-top: none;
 }
-/* 0.3+ ModelRow renders .modelAdvanced in grid-column 1/3 (two of the four
-   subgrid tracks), which leaves a 62px right-side gutter and squeezes the
-   injected effort editor; spanning 1/-1 gives the row's full width cleanly. */
+
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] [class*='modelRow'] > [class*='modelAdvanced'] {
   grid-column: 1 / -1;
 }
-/* The extra address rows need no indent of their own: their chip is the same
-   fixed 96px prefix the field's chip takes, so the row's input already sits in
-   the field input's column (see .bre-endpoint-family above). */
-/* The card's commit row reads as the footer the design gives every card: one
-   hairline above, the pair right-aligned beneath it, on every tab that shows
-   the card's own fields. */
+
+
 .bre-tabbed [data-bre-editor-body] [class*='editorActions'] {
   margin-top: 6px;
   padding-top: 12px;
@@ -2390,11 +2187,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   display: none !important;
 }
 
-/* A card whose commit row is kept: the body and every wrapper on the path to that
-   row stay, but inside them only the path shows. The row is marked 'row' and not
-   'path' on purpose: a wrapper's unmarked children are exactly the fields and
-   layout the tab is stepping away from, while the row's children are the buttons
-   being kept. Panes the tabs own stay hidden by the region rule above. */
+
 .bre-tabbed[data-bre-tab='advanced'] [data-bre-footer='path'] > *:not([data-bre-footer]) {
   display: none !important;
 }
@@ -2406,16 +2199,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    carries the taken-over class while its editor is open. */
 .bre-tabbed[data-bre-tab='advanced'] .bre-headers { display: flex; }
 
-/* The pane is a card, and the section draws it. On the advanced tab the section
-   is not an appendage to the fields above it any more — it is the whole surface.
-   The hairline goes: it divided this section from those fields, and here the bar
-   above ends the pane. The 12px top margin sets the card off the tab bar above
-   it — the same gap the provider and models panes put between the bar and their
-   own cards — and the 12px padding is the card's inner inset, not the separator.
-   User item 3: the fill is the page's own background, not the tinted module
-   platform. The pane sits on a white card; a grey slab there was a second card
-   drawn inside the first. Its inset is carried by the padding and the bar's
-   hairline, so dropping the fill costs no structure. */
+
 .bre-tabbed[data-bre-tab='advanced'] .bre-headers {
   margin-top: 12px;
   padding: 12px;
@@ -2424,12 +2208,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   background: var(--dsw-alias-bg-base, #ffffff);
 }
 
-/* The pane's heading is not a fold head. The grey pill, its hover state and
-   the › that opens the card section have no job in a pane that is always open
-   and named by the tab above it, so the title drops back to plain text. It
-   keeps the title row's weight the section uses everywhere else — the head
-   strip and the hint both step aside for it, which is what makes the title
-   the line the hint reads under rather than an equal of it. */
+
 .bre-tabbed[data-bre-tab='advanced'] .bre-headers-head {
   min-height: 0;
   padding: 0;
@@ -2440,19 +2219,12 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   line-height: 20px;
 }
 
-/* The live editor folds its identity fields and model list into one
-   "Customized" disclosure. Under the tabs the grouping is the panes' job: the
-   group stays expanded (the pass forces it open) and its summary row — now a
-   toggle with nothing left to toggle — steps aside. */
+
 .bre-tabbed [data-bre-editor-body] details:not([class*='retryFold']) > summary {
   display: none !important;
 }
 
-/* 0.3+ FoldSection replaces details.customized with section.fold whose
-   .foldHead toggles .foldBody[hidden]. On the provider tab, the
-   Advanced-settings fold's heading and top divider step aside so its fields
-   (displayName, baseURL, api, retryPolicy)
-   join the card's primary fields cleanly. */
+
 .bre-tabbed [data-bre-editor-body] section[class*='fold']:not([data-bre-region='models']) {
   border-top: none;
   padding-top: 0;
@@ -2464,23 +2236,12 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   display: none !important;
 }
 
-/* A region that is NOT a pane. The editor's own header repeats the card row's
-   provider name and route tag, and that row is already on screen directly above
-   it, so the header is hidden on every tab. No pane rule above can select this
-   id, which is what keeps it hidden whichever tab is active. */
+
 .bre-tabbed [data-bre-region='none'] {
   display: none !important;
 }
 
-/* The Models pane shows the custom model list and the catalogue, and two
-   hairlines used to divide it: the "Customized" group's separator from the key
-   field (which this pane hides) and the catalogue's own, drawn directly above
-   its "Model catalogue" heading. Neither has anything to divide here — the tab
-   bar already ends the pane above, and the divider between the two lists above
-   the catalogue is the group's boundary, not a rule. Both go, with every top
-   padding that held content off them (the group's 10px, its body's 12px, the
-   catalogue's 12px), so the pane runs from the tab bar into the catalogue with
-   only the official editor's own 14px gap between blocks. */
+
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] details[class*='customized'] {
   border-top: none;
   padding-top: 0;
@@ -2490,8 +2251,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   padding-top: 0;
 }
 
-/* The catalogue is a section (its heading, title and meta are the divs inside
-   it), so this probe hits the ruled box and nothing else. */
+
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] section[class*='modelCatalog'] {
   border-top: none;
   padding-top: 0;
@@ -2501,11 +2261,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   padding-top: 0;
 }
 
-/* On 0.3+, the Models FoldSection head renders a fold-toggle button ("模型" /
-   "Models") as its first child; the tab bar above already names the Models
-   pane, and forceGroupsOpen keeps the body unfolded, so the redundant fold
-   toggle steps aside while foldMeta / textAction (恢复默认) and
-   foldActions (获取可用模型 + 自动获取思考等级) stay on opposite ends. */
+
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] section[class*='fold'][data-bre-region='models'] > [class*='foldHead'] > [class*='foldToggle'],
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] section[class*='fold'][data-bre-region='models'] > [class*='foldHead'] > [class*='foldTitle'] {
   display: none;
@@ -2513,8 +2269,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] section[class*='fold'][data-bre-region='models'] > [class*='foldHead'] > [class*='foldActions'] {
   gap: 8px;
 }
-/* 0.3+ FoldSection renders native secondaryButton inside foldActions; align
-   our auto-effort button height and visual rhythm with it. */
+
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] [class*='foldActions'] > .bre-auto-effort {
   display: inline-flex;
   align-items: center;
@@ -2531,13 +2286,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   background: var(--bre-hover);
 }
 
-/* The catalogue heading names a box this pane has already named for the user:
-   the Models tab IS the catalogue, so "模型目录" says it twice, and
-   "已自定义模型目录" (the meta line beside it) says nothing at all — the rows
-   below ARE the customized catalogue. Both strings are the host's own, so they
-   go by class stem, and the heading takes its title and meta with it. The
-   head's own controls (恢复默认模型 / 获取可用模型) are siblings of the heading,
-   not children, so they stay — the auto-adapt seat is anchored to them. */
+
 .bre-tabbed[data-bre-tab='models'] [data-bre-editor-body] [class*='modelCatalogHeading'] {
   display: none;
 }
@@ -2568,23 +2317,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   margin-left: auto;
 }
 
-/* The click's answer, as a bubble at the top of the window that takes itself
-   away again — and the official save line's answer too
-   (injection/saved-notice.ts), which is raised the same way with the same
-   done phase, so one shape covers both. The control is left alone on
-   purpose: its label is what the user aimed at, and a button that rewrites
-   itself is a button that moved. The
-   bubble is a fixed overlay on the body — not a child of the head, which is the
-   host's flex row and would take a fourth item — and it clears the settings
-   dialog's opaque overlay for the same reason the drop line does. It follows
-   the host's own toast in placement and tone, but not in z-index: the settings
-   dialog's overlay outranks the toast layer, and this bubble is raised from
-   inside that dialog. Pointer-events none keeps it out of the way, the phase
-   colours the headline so the outcome reads before the words do, and the
-   hold/fade pair is timed by --bre-note-hold, which the script sets from the
-   same constant it uses for the dismissal. The fade is counted INSIDE that
-   hold, so the bubble is gone when the clock says it is, rather than fading
-   after it. */
+
 .bre-auto-effort-note {
   position: fixed;
   top: 40px;
@@ -2638,36 +2371,21 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   color: var(--dsw-alias-state-error-secondary, #ff8a80);
 }
 
-/* The API-key eye. The official key field is a plain flex column whose input is
-   its last in-flow child, so the button hangs on the field's own box and is
-   measured against the input's 32px row — the official markup offers no
-   wrapper, and introducing one would mean moving DOM the host owns. The input
-   keeps the room the button needs. */
+
 .bre-key-field { position: relative; }
 
 .bre-key-field > input { padding-right: 34px; }
 
-/* A field the plugin's key list manages hands its input over: the list below
-   says the same thing once per key and keeps the pick, the alias and the value
-   in one place, so an official box that writes the provider's single key would
-   be a second, conflicting way to do it. The input stays in the DOM — the
-   host's form still owns it and the reveal pass still finds it — so unmanaging
-   the field brings the official box back. The marker is what the reveal pass
-   stamps on that input; the direct-child form covers the pass that has not run
-   yet, and the eye is the button the same pass hangs on the field. */
+
 .bre-key-managed [data-bre-key-input],
 .bre-key-managed > input,
 .bre-key-managed .bre-key-eye { display: none; }
 
-/* Hiding just the input leaves newer hosts' input wrapper (height/padding)
-   behind. Collapse that wrapper too without removing host-owned form nodes. */
+
 .bre-key-managed > :is(div, span):has(input) { display: none; }
 .bre-key-managed > [class*='keyDisplay'] { display: none; }
 
-/* The official label/help and the scope probe share a compact header. Grid
-   keeps the action on the first line and validation copy on its own line;
-   unlike a negative offset, it also works as fonts and card widths change.
-   Specificity beats the host's .field flex-column rule on DSH 0.3+. */
+
 .bre-key-managed {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -2697,15 +2415,12 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   white-space: nowrap;
   justify-self: end;
 }
-/* The probe link inside the key-field header sits flush on the right edge,
-   matching the fieldLabel baseline with no extra button padding or drift. */
+
 .bre-keys-probe-host .bre-link-button {
   padding: 0;
   line-height: 18px;
 }
-/* When an unknown protocol (e.g. Gemini API) has no family tag, .bre-endpoint-toggle
-   is still appended inside .fieldLabel; ensure the label stays flex-aligned and
-   extra rows sit cleanly in full width under the input. */
+
 .bre-tabbed[data-bre-tab='provider'] [data-bre-editor-body] :is(.field, [class*='_field']):not([class*='fieldLabel'], [class*='fieldPair']):not([data-bre-endpoint-field]):has([data-bre-endpoint-toggle]) > [data-bre-endpoint-rows] {
   display: flex;
   flex-direction: column;
@@ -2715,8 +2430,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   display: none;
 }
 
-/* A field that failed validation grows a message line under the input; the eye
-   rides above it so it stays on the input it belongs to (18px line + 6px gap). */
+
 .bre-key-field:has(> p) .bre-key-eye { bottom: 24px; }
 
 .bre-key-eye {
@@ -2749,8 +2463,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   box-shadow: inset 0 0 0 2px var(--dsw-alias-border-l3);
 }
 
-/* Resolving a stored key is a same-origin round trip, so the button can be
-   busy: it stays in place and dims rather than changing size or disappearing. */
+
 .bre-key-eye[aria-busy='true'] {
   opacity: 0.55;
   cursor: progress;
@@ -2758,8 +2471,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-key-eye[hidden] { display: none; }
 
-/* One glyph at a time. The state lives on the button's own attribute, so a
-   click swaps the icon without the host re-rendering anything. */
+
 .bre-key-eye svg[data-bre-icon] { display: none; }
 
 .bre-key-eye[aria-pressed='false'] svg[data-bre-icon='eye'],
@@ -2775,27 +2487,16 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   display: block;
   min-width: 0;
   margin-top: 4px;
-  /* User item 5: room for one key row plus the add row, reserved before the list
-     answers. The panel renders nothing while its read is in flight, so without
-     this the card painted at its short height and then grew by a row's height
-     when the keys arrived — the card visibly re-flowing just after it opened.
-     The reservation is the height the list settles at (40px row + 8px gap + 34px
-     add row + the list's own two 1px rules), so nothing moves once it lands. */
+
   min-height: 84px;
 }
 
 .bre-keys { display: flex; flex-direction: column; gap: 8px; }
 
-/* Fast cold reads leave .bre-keys empty until the list arrives; only a slow
-   read shows a loading status. Hide the empty panel's own layout while the
-   host above reserves space, avoiding a transient ruled box or loading line. */
+
 .bre-keys:empty { display: none; }
 
-/* A cold read paints the list's own shape rather than a caption. One key row
-   plus the add row, at exactly the heights the real rows settle at (40px row /
-   35px add row, both measured off the live list), so the answer replaces the
-   placeholder without moving the card by a pixel; the fade covers the moment the
-   200ms delay elapses, so a read that lands right after it does not blink. */
+
 .bre-keys-skeleton {
   animation: bre-keys-skeleton-in 180ms ease both;
 }
@@ -2814,7 +2515,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   box-sizing: border-box;
 }
 
-/* The first bar is the switch the row starts with: a ring, not a line. */
+
 .bre-keys-skeleton-dot {
   flex: 0 0 auto;
   width: 16px;
@@ -2832,15 +2533,13 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   animation: bre-config-shimmer 1.4s linear infinite;
 }
 
-/* The name takes the row's measure and the masked key follows as a quieter
-   pill; the add bar is the one-line invitation, so it stays short. */
+
 .bre-keys-skeleton-bar.is-name { width: 34%; }
 .bre-keys-skeleton-bar.is-mask { width: 18%; }
 .bre-keys-skeleton-row.is-add { height: 35px; }
 .bre-keys-skeleton-row.is-add .bre-keys-skeleton-bar { width: 22%; background: var(--bre-sunken-2); animation: none; }
 
-/* The loading sentence itself, word for word, for assistive tech only: taken
-   out of flow so it neither adds a line nor widens the flex column. */
+
 .bre-keys-sr {
   position: absolute;
   width: 1px;
@@ -2858,8 +2557,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   .bre-keys-skeleton-bar { animation: none; background: var(--bre-sunken-2); }
 }
 
-/* One ruled container holding the keys and the add entry, the way a settings
-   list reads: a single hairline box, and hairlines between rows only. */
+
 .bre-keys-list {
   display: flex;
   flex-direction: column;
@@ -2879,8 +2577,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   gap: 8px;
   min-width: 0;
   padding: 9px 10px;
-  /* The hovered row lifts a shade, the way the redesign's list rows do — the
-     container clips the corners, so the fill stays inside the ruled box. */
+
   transition: background 120ms ease;
 }
 
@@ -2954,8 +2651,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-keys-toggle.is-on .bre-keys-toggle-mark svg { display: block; }
 
-/* A switched-off key stays listed but reads as idle: its name and preview dim,
-   while the actions keep their full strength so the row stays workable. */
+
 .bre-keys-row.is-off .bre-keys-alias,
 .bre-keys-row.is-off .bre-keys-mask { opacity: 0.45; }
 
@@ -2996,9 +2692,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   font-size: 12px;
 }
 
-/* The always-visible copy affordance follows the masked preview in the value
-   group. Its fixed hit area survives truncation, and it answers with a tick only
-   once the clipboard has the text. */
+
 .bre-keys-copy {
   flex: 0 0 auto;
   display: inline-flex;
@@ -3033,9 +2727,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   color: var(--dsw-alias-state-success-primary, #18a058);
 }
 
-/* The action tray parks at the right edge. The visual refinement below keeps
-   protocol and scope visible, and removes hover-only verbs from the resting
-   layout rather than reserving their widths with opacity. */
+
 .bre-keys-actions {
   display: inline-flex;
   flex: 0 0 auto;
@@ -3059,9 +2751,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-keys-danger { color: var(--dsw-alias-state-error-primary, #c62828); }
 
-/* The one inline form. It opens under the row it edits, or — for a new key — as
-   the list's own last item, which is what keeps adding a key in place instead
-   of in a dialog that has to be found and dismissed. */
+
 .bre-keys-form-row { padding: 10px; }
 
 .bre-keys-form { display: flex; flex-direction: column; gap: 8px; }
@@ -3076,8 +2766,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    must not sit in half a row beside an empty half. */
 .bre-keys-form-fields > :only-child { grid-column: 1 / -1; }
 
-/* The shared input caps itself at 240px for the panels it was written for; here
-   the field is the measure. */
+
 .bre-keys-form-fields .bre-text-input { max-width: none; }
 
 .bre-keys-form-actions {
@@ -3087,8 +2776,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   gap: 8px;
 }
 
-/* The shared primary button is styled inside the headers editor, which is not
-   where this form lives, so the key list carries its own compact copy. */
+
 .bre-keys-form-actions .bre-primary-button {
   height: 28px;
   padding: 0 12px;
@@ -3114,8 +2802,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary, #3b82f6);
 }
 
-/* The add entry is the list's own last row — full width, the same shape as the
-   keys it adds to — so the way in and the thing it makes read as one list. */
+
 .bre-keys-add-row { padding: 0; }
 
 .bre-keys-add {
@@ -3149,7 +2836,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-keys-add:disabled { opacity: 0.55; cursor: default; }
 
-/* The scope field spans the row like the secret field does. */
+
 .bre-keys-scope { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
 .bre-keys-hint {
@@ -3163,10 +2850,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    once, not on the row it would otherwise live in. */
 .bre-keys-footer { display: flex; justify-content: flex-end; }
 
-/* The scope probe's seat: the key section's own line, above the ruled list,
-   right-aligned the way a section-level control reads. It acts on every key at
-   once, not on the row it would otherwise live in. The class is deliberately
-   not named after the floating panel the inline list replaced. */
+
 .bre-keys-probe-row { display: flex; justify-content: flex-end; }
 
 /* The offer to add the models the keys advertise but the provider does not
@@ -3212,7 +2896,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-keys-protocol {
   display: inline-flex;
   align-items: center;
-  /* Follows the wrap's truncation rather than forcing it open. */
+
   min-width: 0;
   max-width: 100%;
   white-space: nowrap;
@@ -3243,9 +2927,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   pointer-events: none;
 }
 
-/* Hover is a shade, not an underline: the picker reads as a control (every
-   other quiet control in the row lifts on hover), and an underline made it
-   read as a link to somewhere else. */
+
 .bre-keys-protocol:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.08)); }
 
 /* An open menu is a pressed control: while its list is up, the trigger keeps the
@@ -3324,11 +3006,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary, #3b82f6);
 }
 
-/* The choice in force is named the way the redesign names every selection:
-   the accent lives in the TITLE and the tick, and the row keeps the menu's
-   own surface — the grey pillow made the answer look pressed rather than
-   current. The tick rides the right edge (order + auto margin — the DOM
-   keeps the mark before the text), so the text column starts flush. */
+
 .bre-protocol-option-mark {
   display: inline-flex;
   align-items: center;
@@ -3355,9 +3033,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   min-width: 0;
 }
 
-/* One line each, always: a wrapped hint made one row taller than its neighbours
-   and the column of ticks lost its rhythm. A hint too long for the panel is cut
-   with an ellipsis rather than allowed to reflow the list. */
+
 .bre-protocol-option-title,
 .bre-protocol-option-hint {
   display: block;
@@ -3387,9 +3063,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   .bre-protocol-menu { animation: none; }
 }
 
-/* The key list's own links read as plain grey text: a row can carry four of them
-   and blue made them compete with the value they act on (user item 3). Danger
-   keeps its hue, and the scope form's primary shortcuts stay untouched. */
+
 .bre-keys-actions .bre-link-button { color: var(--dsw-alias-label-secondary, #61666b); }
 .bre-keys-actions .bre-link-button:hover { color: var(--dsw-alias-label-primary, #0f1115); }
 .bre-keys-actions .bre-keys-danger { color: var(--dsw-alias-state-error-primary, #d33); }
@@ -3465,20 +3139,13 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   white-space: nowrap;
 }
 
-/* The tag sits BESIDE the address input, not stacked above it. The official
-   field is a column flex box (title, then control), so a tag inserted before the
-   control would get a line of its own; a marked field becomes a two-column grid
-   instead — the title keeps the full width, the tag takes the first column and
-   the input the second. The first column is the SAME 96px the rest of the form
-   labels take, so every input on the card starts at one vertical line. */
+
 [data-bre-endpoint-field] {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
   align-items: center;
   column-gap: 8px;
-  /* One rhythm for the whole address block: the field's own lines AND the
-     更多端点 rows inside it sit a fixed 8px apart, so the three address
-     inputs read as one evenly spaced stack (API 地址三个输入框间距不一样). */
+
   row-gap: 8px;
 }
 
@@ -3491,13 +3158,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   width: 100%;
 }
 
-/* The injected second address rows. They are GRID ITEMS of the address field
-   (the container is transparent to layout), so each row spans both columns and
-   inherits the field's own row-gap — the uniform spacing the three address
-   lines share. Collapsed until 更多端点 is pressed. The [hidden] rule is not
-   redundant: the display rule below beats the user agent's [hidden] rule, so
-   without this companion the rows would be on screen from the moment they are
-   injected. */
+
 [data-bre-endpoint-rows] { display: contents; }
 
 [data-bre-endpoint-rows][hidden] { display: none; }
@@ -3511,20 +3172,14 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-endpoint-row[hidden] { display: none; }
 
-/* The injected second row's own input. The shared input caps itself at 240px for
-   the narrow panels it was written for; beside a full-width address box that cap
-   showed up as a short field under a long one (user item 5), so the row's input
-   takes the column the main input takes. */
+
 .bre-endpoint-url {
   flex: 1 1 auto;
   min-width: 0;
   max-width: none;
 }
 
-/* 更多端点: a small grey link riding the API 地址 label line itself, right after
-   the label text (user item 4). The official label is an inline-flex box, so the
-   link simply joins its children and the host's own 10px gap spaces it from the
-   words; the row it reveals still opens directly under the field group. */
+
 .bre-endpoint-toggle {
   display: inline-flex;
   align-items: center;
@@ -3568,9 +3223,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   border-radius: 4px;
 }
 
-/* The model-scope chips: the models the provider actually offers, each a toggle.
-   A selected chip takes the brand tint and a tick, so a quick glance tells which
-   models this key claims without reading a list of ids. */
+
 .bre-keys-chips {
   display: flex;
   flex-wrap: wrap;
@@ -3601,8 +3254,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-keys-chip:disabled { opacity: 0.55; cursor: default; }
 
-/* A selected chip takes the accent tint and a tick; the outline steps aside —
-   the tint IS the border, and a second one doubled the weight. */
+
 .bre-keys-chip.is-selected {
   border-color: transparent;
   background: var(--bre-accent-weak);
@@ -3619,7 +3271,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-keys-chip-mark > svg { width: 12px; height: 12px; }
 
-/* "All models" is a quiet text action inside the scope form's action row. */
+
 .bre-keys-allmodels { margin-right: auto; }
 
 /* The provider's two base URLs: one OpenAI-style, one Anthropic. Kept together
@@ -3675,9 +3327,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
         because a list that widens under the pointer is a list that misclicks.
    ========================================================================= */
 
-/* The provider card's protocol strip: four wires, each with a share of the row's
-   whole width, so the chosen one reads as a segment of the field rather than a
-   chip floating in it. */
+
 .bre-protocol-cards {
   display: flex;
   width: 100%;
@@ -3719,9 +3369,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   box-shadow: 0 0 0 3px var(--bre-accent-glow);
 }
 
-/* The address field: the endpoint's name and its input on ONE line, the name
-   column measured against the longest name it can hold (Anthropic) rather than
-   padded out — a wider column only buys empty space between the two. */
+
 [data-bre-endpoint-field] {
   grid-template-columns: 76px minmax(0, 1fr);
   column-gap: 6px;
@@ -3742,8 +3390,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   font-weight: 400;
 }
 
-/* The dot names the endpoint's state without a second word: filled once that
-   family has an address, hollow while it is still unset. */
+
 .bre-endpoint-family::before {
   content: '';
   flex: 0 0 auto;
@@ -3783,12 +3430,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   background: var(--bre-accent-weak);
 }
 
-/* The key list: rows kept apart by a hairline round the block and between the
-   rows. User item 2: with the block's rule removed and the divider at line-1
-   (a 4% black, invisible on white), a resting list read as loose text floating
-   in the card — the row only existed while the pointer was on it. The box is
-   back, in the same hairline the other groups use, so the extent of a row is
-   legible before it is hovered. */
+
 .bre-keys-list {
   border: 1px solid var(--bre-line-2);
   border-radius: var(--bre-r-sm);
@@ -3798,9 +3440,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 .bre-keys-list > li + li { border-top: 1px solid var(--bre-line-2); }
 
 .bre-keys-row {
-  /* One line, always: the preview gives way (it truncates) so the actions stay
-     on the same baseline. A row that wrapped would change height under the
-     pointer, and the copy glyph would move with it. */
+
   flex-wrap: nowrap;
   gap: 8px;
   min-height: 40px;
@@ -3811,9 +3451,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 
 .bre-keys-row:hover { background: var(--bre-hover); }
 
-/* Alias, masked preview and copy share one compact group. The text can truncate
-   in a narrow row, but copy keeps its hit area. 28px is the enable switch's
-   20px plus the row's 8px gap. */
+
 .bre-keys-value {
   flex: 1 1 auto;
   display: inline-flex;
@@ -3861,8 +3499,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
    the refusal is visible before the click rather than after it. */
 .bre-keys-toggle:disabled .bre-keys-toggle-mark { opacity: 0.45; }
 
-/* A switched-off key stays listed but reads as idle through its ink alone: the
-   row is still workable, so nothing about it is made fainter than text. */
+
 .bre-keys-row.is-off .bre-keys-alias,
 .bre-keys-row.is-off .bre-keys-mask {
   opacity: 1;
@@ -3927,23 +3564,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   color: var(--bre-accent, #4176e6);
 }
 
-/* The row's tray: the protocol and the model scope are STATE and stay on the
-   row; the verbs appear on hover. The split is made here rather than in the
-   markup — the tray stays mounted and only the VERBS inside it are hidden,
-   picked out by :not(.bre-keys-scope): the scope is a <button> too, but its
-   label is a count, not an action.
-   The verbs HOLD their width at rest and only their ink appears: take them out
-   of the line (display, or a bare opacity on a layout they no longer occupy)
-   and the tray shrinks under the pointer, shoving the protocol pill and the
-   scope count sideways the instant the pointer arrives — the click lands on a
-   different word than the one that was aimed at (user bug 3). "order: 1" keeps
-   the reserved seat at the TAIL of the tray, after the protocol and scope, so
-   nothing at rest sits apart: the protocol and scope keep their exact places
-   and the three verbs fade in to their right. "pointer-events: none" keeps the
-   invisible seat unclickable; the buttons stay in the tab order, so focusing the
-   protocol reveals them as well.
-   The row stays on one line — a second line would push its height under the
-   pointer — and the preview is what gives way if a narrow row runs out of room. */
+
 .bre-keys-actions {
   flex: 0 0 auto;
   flex-wrap: nowrap;
@@ -4014,8 +3635,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   letter-spacing: 0;
 }
 
-/* Verbs are quieter than state: ink-3 at rest, ink on hover, danger for the one
-   that removes a key. */
+
 .bre-keys-actions .bre-link-button {
   color: var(--bre-ink-3);
   font-size: 11.5px;
@@ -4088,8 +3708,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   box-shadow: 0 0 0 3px var(--bre-accent-glow);
 }
 
-/* Adding a key is the list's last line: a dashed invitation, not a button that
-   competes with the row actions. */
+
 .bre-keys-add {
   height: 34px;
   border: 1px dashed var(--bre-line-3);
@@ -4170,16 +3789,8 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   .bre-keys-actions, .bre-keys-add, .bre-keys-chip { transition: none; }
 }
 
-/* ==== Composer library toggle (对话 / 生图) ====
-   Pinned to the model switcher's LEFT by position, not by flow: the shell's
-   trailing control row wraps on narrow composers, so an in-flow sibling landed
-   on the line above the switcher, and moving the shell's trigger into a
-   plugin-owned wrapper made React re-render it on every scan. The host is a
-   fixed-position sibling placed against the trigger's measured rect, so no
-   shell node and no shell style is touched. Two chips in one quiet track: the
-   active one wears the plugin's accent tint, the other stays text-only, so the
-   pair reads as one mode switch, not two buttons. */
-/* ==== Generated-image card: the chrome under a generated-image reply ==== */
+
+
 .bre-image-card {
   display: flex;
   align-items: center;
@@ -4247,13 +3858,8 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 }
 
 
-/* ==== Image-generation config (生图配置) ====
-   The Models-page title-row button and the floating pane it opens. The pane's
-   z-index clears the settings dialog's own opaque overlay (z-index 1000,
-   styles.ts) — the same arithmetic the drop line above uses, kept at 1010 per
-   the design so any host toast (1200) still lands above it. */
-/* The host's title is a bare h2 (block, full-width); the seat needs a flex
-   line to hold the right edge. Plugin-owned, removed with the seat. */
+
+
 .bre-config-title-line {
   display: flex;
   align-items: center;
@@ -4264,11 +3870,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   margin-left: auto;
   flex: none;
 }
-/* The seat is a ROUND, icon-only button (user request: 圆形按钮，只放图标，不要文字).
-   Circle at the same 28px the host's own title-line controls use, so it reads
-   as one of them rather than a labelled pill competing with the heading. The
-   label is not rendered as a text node at all — it lives in the button's
-   title/aria-label — hence the fixed square, centred glyph and zero padding. */
+
 .bre-config-btn {
   display: inline-flex;
   align-items: center;
@@ -4310,12 +3912,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 }
 .bre-config-pane {
   width: min(560px, calc(100vw - 48px));
-  /* Fixed height, on purpose: expanding a card fills the reserved space instead
-     of stretching the dialog. 400px is the designed height and was measured in
-     the browser: head 57px, body 343px. Folded, the two cards take 69px each
-     (12px apart), which leaves the pane with visible bottom breathing room; both
-     cards expanded reach 337px of the body, so the widest state still fits
-     without a scrollbar and only a notice (or a longer translation) scrolls. */
+
   height: min(460px, calc(100vh - 48px));
   display: flex;
   flex-direction: column;
@@ -4371,7 +3968,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   font-size: 12.5px;
   color: var(--bre-ink-3);
 }
-/* The first paint of the pane: real structure, grey rows, no spinner wobble. */
+
 .bre-config-loading-text {
   margin-bottom: 12px;
 }
@@ -4396,8 +3993,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   .bre-config-skeleton-row { animation: none; }
 }
 
-/* One settings entry: a quiet card whose head line stays visible while the
-   body folds away, so the pane reads as a list of services rather than a form. */
+
 .bre-config-card {
   padding: 14px 16px;
   border: none;
@@ -4409,8 +4005,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   align-items: flex-start;
   gap: 10px;
 }
-/* The name and its description are the fold control; the switch and the
-   chevron keep their own hit areas beside it. */
+
 .bre-config-expand {
   flex: 1 1 auto;
   display: flex;
@@ -4429,7 +4024,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 }
 .bre-config-expand:hover .bre-config-card-title { color: var(--bre-accent); }
 .bre-config-expand:focus-visible { outline: 2px solid var(--bre-accent-line); outline-offset: 4px; border-radius: 8px; }
-/* Right-pointing when folded, turned down when open. */
+
 .bre-config-chevron {
   flex: none;
   margin-top: 2px;
@@ -4459,7 +4054,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   color: var(--bre-ink-2);
   white-space: nowrap;
 }
-/* Switch: a real checkbox for a11y, hidden over a track + knob that follow it. */
+
 .bre-config-switch {
   position: relative;
   flex: none;
@@ -4515,7 +4110,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   .bre-config-switch-track,
   .bre-config-switch-track::after { transition: none; }
 }
-/* The description under the name: what off/on actually means here. */
+
 .bre-config-card-hint {
   margin: 0;
   max-width: 100%;
@@ -4539,8 +4134,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   line-height: 17px;
   overflow-wrap: anywhere;
 }
-/* A failed native-tool registration: the same box, on the state colours, with
-   the host's own words in quieter ink underneath so the sentence leads. */
+
 .bre-config-notice-warn {
   border-color: var(--dsw-alias-state-warn-label, #dd8629);
   background: var(--bre-warn-weak);
@@ -4570,8 +4164,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   max-width: 128px;
 }
 
-/* The timeout cell of the defaults row: a select over five minute steps
-   (5/10/15/30/60), milliseconds in defaults.timeoutMs. */
+
 .bre-config-timeout {
   display: inline-flex;
   align-items: center;
@@ -4582,8 +4175,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   max-width: none;
 }
 
-/* The default-model row under the params: the one place a default is picked,
-   its options being the marked image-generation models. */
+
 .bre-config-default-row {
   display: flex;
   align-items: center;
@@ -4600,7 +4192,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
 }
 .bre-config-default-select:disabled { opacity: 0.6; cursor: default; }
 
-/* The conversation's generated-image card (keyed tool.call.toolview). */
+
 .bre-image-card {
   display: flex;
   flex-direction: column;
@@ -4619,12 +4211,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   overflow-wrap: anywhere;
 }
 
-/* The advanced pane's two side-settings — request disguise and old-topic
-   recovery — are ONE-LINE rows, not blocks: the title on the left, the control
-   on the right, and the hairline that separates each from what precedes it.
-   (They used to be a title, one or two hint paragraphs and a row of buttons;
-   the hints moved into the row's tooltip plus an off-screen description, so the
-   pane no longer grows two extra blocks per route.) */
+
 .bre-camouflage {
   position: relative;
   display: flex;
@@ -4641,10 +4228,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   flex: 1 1 auto;
   min-width: 0;
 }
-/* The three disguise presets as one small segmented control: a quiet tray with
-   the chosen pill lifted onto the card's own surface. A row of full-size
-   secondary buttons belonged to a section with two hint lines above it; at one
-   line it only has to read as a choice among three. */
+
 .bre-camouflage-options {
   display: inline-flex;
   flex: none;
@@ -4678,8 +4262,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   color: var(--bre-ok);
   font-weight: 500;
 }
-/* The recovery switch rides the board's 28x16 track; the label only wraps the
-   native checkbox and the drawn track, so clicking the track toggles it. */
+
 .bre-camouflage-toggle { flex: none; }
 .bre-camouflage-warn {
   flex: 1 1 100%;
@@ -4702,12 +4285,7 @@ li.bre-row-disabled [class*="rowName"] { opacity: .5; }
   border: 0;
 }
 
-/* ---------------------------------------------------------------------------
-   Failure detail: the 「查看详情」 text run appended to an official failure row,
-   and the popover it opens. The row is the client's own (*turnErrorRow),
-   so these rules only ever style OUR additions: a bare text run that borrows
-   the row's font, and a floating card that borrows the pane's surface tokens.
-   --------------------------------------------------------------------------- */
+
 .bre-ed-view {
   display: inline;
   margin: 0 0 0 4px;

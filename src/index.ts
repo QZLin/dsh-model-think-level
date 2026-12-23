@@ -1,16 +1,10 @@
 /**
- * Host half of dsh-model-think-level.
- *
- * One job: settings auto-adaptation. Whenever the `llm-pi-ai` section gains a
- * hand-declared model that carries no `reasoningEfforts`, fill one in from the
- * knowledge base + protocol inference (see {@link suggestEfforts}). The fill
- * is a *suggestion* written to the user layer — the user can still edit it on
- * the Models page — and a model that already declares efforts, or an explicit
- * `false`, is never touched. All interactive editing (per-model editors and
- * per-model auto-adapt) lives in the browser half, which reuses the same
- * knowledge base as a pure module.
- *
- * @module dsh-model-think-level
+ * One job: settings auto-adaptation. Whenever the `llm-pi-ai` section gains a hand-declared model
+ * that carries no `reasoningEfforts`, fill one in from the knowledge base + protocol inference
+ * (see {@link suggestEfforts}). The fill is a *suggestion* written to the user layer — the user
+ * can still edit it on the Models page — and a model that already declares efforts, or an explicit
+ * `false`, is never touched. All interactive editing (per-model editors and per-model auto-adapt)
+ * lives in the browser half, which reuses the same knowledge base as a pure module.
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -112,109 +106,65 @@ import { removeLegacyImageMcpPatch } from './image/legacy-cleanup.js'
 // never produce two different documents.
 import { buildAutofillPatch, buildCompatCleanupPatch, stripNewCompatKeysDeep } from './autofill.js'
 
-/** Re-exported so the package entry keeps naming the patch builder. */
 export { buildAutofillPatch }
 
-/** Re-exported so the package entry keeps naming the probe-header composer. */
 export { composeProbeHeaders }
 
-/** Stable plugin id, matching the cordis.patch.yml row and the bundle id. */
 export const name = PLUGIN_ID
 
-/** Hard dependencies: the loader waits for these before calling apply. */
 export const inject = ['settings', 'llm']
 
-/** The branded settings namespace this plugin reads and fills. */
 const PI_NS = PI_AI_NS as SettingsNamespace
 
 /**
- * Exponential backoff for the boot fill: llm-pi-ai may register its namespace
- * well after this plugin on a slow start, and registration emits no event of
- * its own — the schedule must outlast a realistically slow profile instead of
- * giving up after a few flat seconds.
+ * Exponential backoff for the boot fill: llm-pi-ai may register its namespace well after this
+ * plugin on a slow start, and registration emits no event of its own — the schedule must outlast a
+ * realistically slow profile instead of giving up after a few flat seconds.
  */
 const BOOT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 
-/** Legacy schema default only; absence no longer authorizes key deletion. */
 const ROUTE_SWEEP_GRACE_MS = 30_000
 
 /** Probe fetch budget: a gateway that cannot answer /models in 15s will not answer the composer either. */
 const PROBE_TIMEOUT_MS = 15_000
 
 /**
- * Balance fetch budget. One read per provider per page opening — but the read
- * runs on the host's web server, and a dead balance endpoint must not hold a
- * socket (and the page's chip, which spins until the answer) for the better
- * part of half a minute. A billing API that needs more than 8s will not get
- * faster on a retry either; the chip keeps the last reading meanwhile.
+ * Balance fetch budget. One read per provider per page opening — but the read runs on the host's
+ * web server, and a dead balance endpoint must not hold a socket (and the page's chip, which spins
+ * until the answer) for the better part of half a minute. A billing API that needs more than 8s
+ * will not get faster on a retry either; the chip keeps the last reading meanwhile.
  */
 const BALANCE_TIMEOUT_MS = 8_000
 
 /**
- * Bound on one credential-store IPC a KEY MUTATION waits on. The store is
- * local, so an answer normally lands in milliseconds — but a stalled store
- * (a hung keychain daemon, a wedged host service) must not hang the manager's
- * own route for ever: a mutation that cannot be pre-checked within this
- * budget refuses with a clear message the user can retry, and a forget that
- * outlives it rolls the metadata back the same way a refused forget does.
+ * Bound on one credential-store IPC a KEY MUTATION waits on. The store is local, so an answer
+ * normally lands in milliseconds — but a stalled store (a hung keychain daemon, a wedged host
+ * service) must not hang the manager's own route for ever: a mutation that cannot be pre-checked
+ * within this budget refuses with a clear message the user can retry, and a forget that outlives
+ * it rolls the metadata back the same way a refused forget does.
  */
 const CREDENTIAL_IPC_BUDGET_MS = 10_000
 
-/**
- * How long ONE raw listing probe may take while Auto-adapt is waiting on it.
- * The wire read it bounds is one tiny `/models` read per endpoint family; a
- * gateway slower than this still answers the next attempt, and the cached
- * answer keeps a whole pass from re-reading it per model.
- */
 const LISTING_PROBE_BUDGET_MS = 6_000
 
-/**
- * How long a raw probe answer is reused before the next request re-reads it.
- * Auto-adapt asks per model; a bounded window keeps those repeats off the wire
- * without ever pinning a stale listing on the user.
- */
 const LISTING_CACHE_MS = 30_000
 
-/**
- * Plugin configuration, supplied through the profile's cordis layer
- * (the row's `config:` block). Every tunable two deployments may want
- * to set differently lives here rather than as a code constant.
- */
 export interface Config {
-  /** Auto-fill undeclared pi-ai models on boot and after settings updates (default true). */
   autofill?: boolean
-  /**
-   * Whether the auto-fill above also fills the input-modality declaration
-   * (default true). Effort auto-fill is governed by {@link autofill} alone.
-   */
   modalityAutofill?: boolean
-  /** Upstream fetch timeout for the raw /models probe route, in milliseconds (default 15000). */
   probeTimeoutMs?: number
-  /**
-   * Boot-fill retry backoff schedule in milliseconds; an empty list means
-   * "try exactly once" (default [1000, 2000, 4000, 8000, 16000, 30000]).
-   */
   bootRetryDelaysMs?: number[]
-  /** Deprecated compatibility field; absent providers retain their keys. */
   routeSweepGraceMs?: number
   /**
-   * Rewrite effort-less calls to forced-thinking ladders into the ladder's
-   * vendor default (default true). Only the request class that today becomes
-   * `thinking: {type: disabled}` on a ladder that cannot switch thinking off
-   * is rewritten (issue #2); everything else passes through byte-identical.
+   * Rewrite effort-less calls to forced-thinking ladders into the ladder's vendor default (default
+   * true). Only the request class that today becomes `thinking: {type: disabled}` on a ladder that
+   * cannot switch thinking off is rewritten (issue #2); everything else passes through
+   * byte-identical.
    */
   defaultGuard?: boolean
-  /**
-   * Take over the configured request headers at the fetch layer for every route
-   * whose `headers` declare one (default true). The official adapter may merge
-   * attribution headers over profile values, so the overlay reapplies the
-   * profile dictionary before the request reaches the wire. The historical
-   * `uaOverride` name is retained for configuration compatibility.
-   */
   uaOverride?: boolean
 }
 
-/** Schemastery schema: Cordis validates the row config and fills defaults before apply(). */
 export const Config: Schema<Config> = Schema.object({
   autofill: Schema.boolean().default(true),
   modalityAutofill: Schema.boolean().default(true),
@@ -229,27 +179,19 @@ interface CredentialsService {
   resolve(ref: string): Promise<{ value?: string } | undefined>
   /** Per-reference configuration facts — never the values themselves. */
   describe?(refs: string[]): Promise<unknown>
-  /** Store one value under one reference. */
   set?(ref: string, value: string): Promise<unknown>
-  /** Forget one reference's value. */
   unset?(ref: string): Promise<unknown>
 }
 
-/** One row of the key manager's list, as the browser half reads it. */
 interface KeyEntryView {
   /** Credential reference holding the value. */
   ref: string
-  /** Stored label, when the user gave one. */
   alias?: string
-  /** Whether the key is switched into the routing pool (its check is lit). */
   enabled: boolean
   /** Whether the store holds a value; null when the store cannot say. */
   configured: boolean | null
-  /** The value in its display form, when the store let it be read. */
   masked?: string
-  /** Manual assignment, restricted to the models this route has added. */
   models?: readonly string[]
-  /** The protocol this key pins, when it pins one (else the route's own). */
   protocol?: RouteProtocol
 }
 
@@ -262,20 +204,12 @@ interface KeyEntryView {
 interface RouteKeyScope {
   readonly ref: string
   readonly models?: readonly string[]
-  /** The protocol this key pins, when it pins one (else resolved per model). */
   readonly protocol?: RouteProtocol
   /** Base URL this key must use, resolved for its protocol family. */
   readonly endpoint?: string
-  /**
-   * The route's family addresses, carried by an UNPINNED key: its wire is
-   * resolved per model (`autoWireOf`), and a model whose family names one of
-   * these addresses is dispatched there. A pinned key does not need the map —
-   * its endpoint is already resolved above.
-   */
   readonly endpoints?: RouteEndpoints
 }
 
-/** One route's profile inside a pi-ai section value, or undefined. */
 function providerProfileOf(section: unknown, route: string): Record<string, unknown> | undefined {
   if (!isRecord(section)) return undefined
   const providers = section['providers']
@@ -360,12 +294,10 @@ function readRouteKeyScopes(
   return scopes
 }
 
-/** Whether a host-service answer is the refusal envelope (`{ok: false}`). */
 function isRefusal(answer: unknown): boolean {
   return isRecord(answer) && answer['ok'] === false
 }
 
-/** The message a host-service answer carries when it refuses. */
 function refusalMessage(answer: unknown): string | undefined {
   if (!isRecord(answer)) return undefined
   const error = answer['error']
@@ -405,7 +337,6 @@ class PendingCredentialMutations {
   }
 }
 
-/** The HTTP budget is not cancellation of the tracked credential mutation. */
 async function awaitCredentialMutation<T>(
   operation: Promise<T>,
   pending: PendingCredentialMutations,
@@ -427,7 +358,6 @@ async function awaitCredentialMutation<T>(
   }
 }
 
-/** Store one value under one reference; the refusal text, or undefined. */
 async function storeCredential(
   credentials: CredentialsService | undefined,
   ref: string,
@@ -452,11 +382,6 @@ async function storeCredential(
   }
 }
 
-/**
- * Forget one reference's value; the refusal text, or undefined. A timeout is
- * uncertain, not a cancelled unset: rollback retains metadata, while the
- * request's lease stays held until the underlying operation actually settles.
- */
 async function forgetCredential(
   credentials: CredentialsService | undefined,
   ref: string,
@@ -506,21 +431,15 @@ async function resolveCredential(credentials: CredentialsService | undefined, re
 }
 
 /**
- * Whether the store positively holds NOTHING under one reference.
- *
- * Both faces must agree: `describe` says unconfigured AND no value could be
- * read. A `configured: false` contradicted by a readable value is a stale
- * metadata face, not an empty credential, and an absent entry means the store
- * could not answer at all — unknown, never empty. Callers that must not
- * overwrite a key lean on exactly this distinction.
- * @param fact - what {@link credentialFacts} answered for the reference.
- * @returns true only for a confirmed empty reference.
+ * Both faces must agree: `describe` says unconfigured AND no value could be read. A `configured:
+ * false` contradicted by a readable value is a stale metadata face, not an empty credential, and
+ * an absent entry means the store could not answer at all — unknown, never empty. Callers that
+ * must not overwrite a key lean on exactly this distinction.
  */
 function holdsNothing(fact: CredentialFacts | undefined): boolean {
   return fact !== undefined && fact.configured === false && fact.masked === undefined
 }
 
-/** What the store will say about one reference: configured, and its masked value. */
 interface CredentialFacts {
   configured: boolean
   masked?: string
@@ -542,7 +461,6 @@ function invalidateCredentialDisplay(credentials: CredentialsService | undefined
   if (credentials !== undefined) credentialDisplayReads.get(credentials)?.delete(ref)
 }
 
-/** Short-lived per-ref singleflight for list previews, not authoritative reads. */
 async function displayCredentialFacts(
   credentials: CredentialsService | undefined,
   refs: readonly string[],
@@ -723,7 +641,6 @@ function isConflictError(error: unknown): boolean {
   return isRecord(error) && error['code'] === 'SETTINGS_CONFLICT'
 }
 
-/** Read a small JSON request body; undefined when there is nothing to read. */
 async function readJsonBody(req: IncomingMessage, limit = 8192): Promise<unknown> {
   const decoder = new TextDecoder()
   let text = ''
@@ -748,7 +665,6 @@ function isLoopbackHostname(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1'
 }
 
-/** WHATWG-parse a Host/Origin authority (`host` or `host:port`). */
 function parseAuthority(authority: string): URL | undefined {
   try {
     // http: is a WHATWG special scheme: parsing yields a hostname or throws,
@@ -762,35 +678,25 @@ function parseAuthority(authority: string): URL | undefined {
 }
 
 /**
- * Whether a parsed hostname is an IP literal (IPv4 dotted quad, or IPv6 whose
- * brackets URL parsing already stripped). A browser fills Host from the URL it
- * believes it is talking to, so a DNS-rebound page ALWAYS carries the
- * attacker's domain here — it can never produce an IP-literal Host short of
- * the user genuinely navigating to that IP.
+ * Whether a parsed hostname is an IP literal (IPv4 dotted quad, or IPv6 whose brackets URL parsing
+ * already stripped). A browser fills Host from the URL it believes it is talking to, so a
+ * DNS-rebound page ALWAYS carries the attacker's domain here — it can never produce an IP-literal
+ * Host short of the user genuinely navigating to that IP.
  */
 function isIpLiteralHostname(hostname: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname) || hostname.includes(':')
 }
 
 /**
- * Browser trust fence for the probe route. It mirrors the core /api fence's
- * DEFENSE (packages/client/connection/src/api-request-trust.ts) minus one
- * feature: there is no `trustedHosts` escape hatch yet.
- *
- *   - Cross-site requests are refused outright; a same-origin/same-site
- *     marker never ADMITS anything by itself.
- *   - An attached Origin must name exactly this authority; the literal
- *     `null` (sandboxed iframe, file: page) is refused.
- *   - The Host fence binds every request and is the rebinding defense:
- *     only loopback names and IP literals are answered. A rebound page
- *     names the attacker's DOMAIN in Host even though the socket lands on
- *     this server, so named hosts are always 403.
- *
- * The route proxies only endpoints the user's own settings already name, but
- * it does so with the stored credential attached — so it must not be callable
- * from elsewhere. LAN deployments serving the GUI under a DOMAIN name get 403
- * here by design (IP-literal LAN hosts keep working); see README known
- * limitations until a trustedHosts seam exists.
+ * - Cross-site requests are refused outright; a same-origin/same-site marker never ADMITS anything
+ * by itself. - An attached Origin must name exactly this authority; the literal `null` (sandboxed
+ * iframe, file: page) is refused. - The Host fence binds every request and is the rebinding
+ * defense: only loopback names and IP literals are answered. A rebound page names the attacker's
+ * DOMAIN in Host even though the socket lands on this server, so named hosts are always 403. The
+ * route proxies only endpoints the user's own settings already name, but it does so with the
+ * stored credential attached — so it must not be callable from elsewhere. LAN deployments serving
+ * the GUI under a DOMAIN name get 403 here by design (IP-literal LAN hosts keep working); see
+ * README known limitations until a trustedHosts seam exists.
  */
 function isTrustedRequest(req: IncomingMessage): boolean {
   const host = req.headers.host
@@ -818,15 +724,12 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body))
 }
 
-/** What a masked credential header value reads as in diagnostics responses. */
 const SENSITIVE_HEADER_MASK = '[stored, not echoed]'
 
-/** Whether a header name is credential-shaped (auth keys, tokens, cookies). */
 function sensitiveHeader(name: string): boolean {
   return /authorization|api-?key|token|secret|cookie|session/i.test(name)
 }
 
-/** Copy a headers dict with credential-shaped values masked. */
 function maskSensitiveHeaders(headers: Record<string, string>): Record<string, string> {
   const masked: Record<string, string> = {}
   for (const [name, value] of Object.entries(headers)) {
@@ -835,21 +738,15 @@ function maskSensitiveHeaders(headers: Record<string, string>): Record<string, s
   return masked
 }
 
-/**
- * The llm-service surface the default-guard wraps: only the two dispatch
- * entries, typed structurally so no new dependency is needed.
- */
 interface LlmDispatchLike {
   prepareCall(config: Record<string, unknown>, signal?: unknown): Promise<Record<string, unknown>>
   stream(options: Record<string, unknown>): AsyncIterable<unknown>
 }
 
 /**
- * Fill one call config with the vendor default when it names no effort and
- * its declared ladder cannot switch thinking off (issue #2).
- *
- * Reads the resolved pi-ai section (never the user layer -- this only reads).
- * Fails open: any unreadable shape returns the config untouched, reproducing
+ * Fill one call config with the vendor default when it names no effort and its declared ladder
+ * cannot switch thinking off (issue #2). Reads the resolved pi-ai section (never the user layer --
+ * this only reads). Fails open: any unreadable shape returns the config untouched, reproducing
  * today's behavior exactly.
  */
 function guardCallConfig(cfg: Record<string, unknown>, section: unknown): Record<string, unknown> {
@@ -883,11 +780,6 @@ function guardCallConfig(cfg: Record<string, unknown>, section: unknown): Record
   }
 }
 
-/**
- * Apply the plugin: autofill undeclared models on boot and after every commit
- * that touches the pi-ai namespace.
- * @param ctx - host context.
- */
 export function apply(ctx: Context, config: Config = {}): void {
   // Cordis fills schema defaults; direct calls (tests) may omit fields.
   const resolved = {
@@ -950,7 +842,6 @@ export function apply(ctx: Context, config: Config = {}): void {
   })
 
   if (resolved.autofill) {
-    /** One autofill pass; resolves false while the pi-ai namespace is unregistered. */
     const autofillOnce = async (): Promise<boolean> => {
       const descriptor = piDescriptor()
       if (descriptor === undefined) return false
@@ -1039,7 +930,6 @@ export function apply(ctx: Context, config: Config = {}): void {
       guardTimers.clear()
     }, 'dsh-model-think-level: compat-guard boot retries')
 
-    /** One sweep; resolves false while the pi-ai namespace is unregistered. */
     const sweepOnce = async (): Promise<boolean> => {
       const descriptor = piDescriptor()
       if (descriptor === undefined) return false
@@ -1163,18 +1053,10 @@ export function apply(ctx: Context, config: Config = {}): void {
     keyServes.current = withServes(live, route, ref, models, Date.now())
     if (servesTimer === undefined) servesTimer = setTimeout(flushServes, 200)
   }
-  /** The serving knowledge of one route, or undefined when nothing is known yet. */
   const servingKnowledgeOf = (route: string): ServingKnowledge | undefined => {
     const listed = servesOfRoute(servesDocument(), route)
     return listed.size === 0 ? undefined : { listed }
   }
-  /**
-   * Forget what a key's listing said. Called when the key's VALUE changes (a
-   * different credential is a different upstream account, so the old catalogue
-   * describes nothing) and when it is removed. Written through immediately: these
-   * are rare, user-initiated operations, and a stale observation outliving a
-   * replaced key would send the next request to the wrong account.
-   */
   const forgetServes = (route: string, ref: string): void => {
     keyServes.current = withoutServes(servesDocument(), route, ref)
     try {
@@ -1205,17 +1087,9 @@ export function apply(ctx: Context, config: Config = {}): void {
     ]).sort(([a], [b]) => String(a).localeCompare(String(b))))
   let catalogueSourceStamp = catalogueSource()
   /**
-   * Drop the cached upstream catalogues.
-   *
-   * With a route: only that route's overlay answers go — its key list (or wire)
-   * changed, and every OTHER route's keys and wires did not, so their answers
-   * are still true. Clearing everything here made one provider's key edit
-   * re-probe every provider on the next `/models`, seconds per key inside an
-   * answer the caller is waiting on.
-   *
-   * Without a route (the settings catalogue itself changed — providers added,
-   * re-pointed, re-credentialed): the whole cache, because which routes exist
-   * and what they point at is no longer the one it was cached under.
+   * Without a route (the settings catalogue itself changed — providers added, re-pointed,
+   * re-credentialed): the whole cache, because which routes exist and what they point at is no
+   * longer the one it was cached under.
    */
   const invalidateListings = (route?: string): void => {
     if (route === undefined) {
@@ -1262,19 +1136,17 @@ export function apply(ctx: Context, config: Config = {}): void {
   // provider's address, protocol, key reference or model list) nobody has to
   // keep the split up to date by hand.
 
-  /** In-flight probe runs, by route; the list payload reports this as `probing`. */
   const keyProbeRuns = new Map<string, Promise<void>>()
   let probeStopped = false
   ctx.effect(() => () => { probeStopped = true })
 
   /**
-   * Probe one route now: resolve every switched-on key (and the profile's own
-   * seat, when the index has never listed it), ask each on the wires a request
-   * could take, record the observations, and write what each key serves within
-   * the route's declared set — a scope when it carries part of the catalogue, a
-   * switched-off row when it carries none of it, nothing when it carries all of
-   * it. A route with fewer than two switched-on keys has nothing to divide —
-   * one key serves whatever it serves — so the sweep stops before the wire.
+   * Probe one route now: resolve every switched-on key (and the profile's own seat, when the index
+   * has never listed it), ask each on the wires a request could take, record the observations, and
+   * write what each key serves within the route's declared set — a scope when it carries part of
+   * the catalogue, a switched-off row when it carries none of it, nothing when it carries all of
+   * it. A route with fewer than two switched-on keys has nothing to divide — one key serves
+   * whatever it serves — so the sweep stops before the wire.
    */
   const probeRouteKeys = async (route: string): Promise<void> => {
     if (probeStopped) return
@@ -1425,7 +1297,6 @@ export function apply(ctx: Context, config: Config = {}): void {
     }
   }
 
-  /** Probe one route, queueing behind the run already in flight, if any. */
   const runKeyProbe = (route: string): Promise<void> => {
     if (probeStopped) return Promise.resolve()
     const previous = keyProbeRuns.get(route) ?? Promise.resolve()
@@ -1455,7 +1326,6 @@ export function apply(ctx: Context, config: Config = {}): void {
   const probeSignatures = new Map<string, string>()
   const probeSavePending = new Set<string>()
   let probeSaveTimer: ReturnType<typeof setTimeout> | undefined
-  /** What a sweep would ask about: a change here means the scopes may be stale. */
   const probeSignatureOf = (profile: Record<string, unknown>): string => JSON.stringify([
     profile['api'],
     profile['baseURL'],
@@ -1478,11 +1348,6 @@ export function apply(ctx: Context, config: Config = {}): void {
       for (const route of routes) void runKeyProbe(route)
     }, PROBE_SAVE_DELAY_MS)
   }
-  /**
-   * Saves arrive through the settings listener; key edits (a new credential, a
-   * switched-off row, a protocol pin) arrive through the POST below and name
-   * their route outright. Both end in the same debounce.
-   */
   const scheduleKeyProbes = (changed?: string): void => {
     if (probeStopped) return
     const providers = providersOf()
@@ -1794,7 +1659,6 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
   })
 
-  /** The generation deps the host serves the core with (credentials via the store). */
   const imageGenerateDeps: GenerateDeps = {
     config: () => imageConfiguration.forGeneration(),
     resolveKey: async ref => {
@@ -1923,7 +1787,6 @@ export function apply(ctx: Context, config: Config = {}): void {
       )
     })
   })
-
 
   // `?diag=1` on the probe route reports this without touching the wire, so
   // the request-header takeover is observable from the running host.
@@ -2323,24 +2186,8 @@ export function apply(ctx: Context, config: Config = {}): void {
                   throw new HostReadError('the llm-pi-ai settings could not be read')
                 }
               }
-              /**
-               * The profile a READ renders, from the section the guard and probe
-               * routes already cache.
-               *
-               * This list is repainted constantly -- one GET per provider card
-               * per second, plus one per invalidation -- and every one of them
-               * used to call `settings.describe()`, a call the settings service
-               * serialises across the whole host: that queue, not the list
-               * itself, is what made an opened card wait seconds for its first
-               * answer. The cache is dropped on `settings/document-updated`, so a
-               * write from anywhere (this route, the official card's Save, the
-               * autofill pass) still reaches the next read. Writes keep their own
-               * fresh read below: a precondition decided from a snapshot is how a
-               * route moves a key it no longer owns.
-               */
               const readProfile = (): Record<string, unknown> | undefined =>
                 providerProfileOf(piSection(true), route)
-              /** The profile this request may fence a write on. */
               const writeProfile = (): Record<string, unknown> | undefined =>
                 providerProfileOf(entryOf()?.value, route)
               const profileOf = (): Record<string, unknown> | undefined =>
@@ -2386,7 +2233,6 @@ export function apply(ctx: Context, config: Config = {}): void {
                 return 'the settings document kept changing; try again'
               }
 
-              /** The whole list, as the browser half renders it. */
               const payload = async (): Promise<Record<string, unknown>> => {
                 // One disk read answers the entries, the endpoints and (with the
                 // section) the seat context below; re-reading the file per field
@@ -3259,31 +3105,21 @@ export function apply(ctx: Context, config: Config = {}): void {
             sendJson(res, 200, {
               ok: true,
               data: {
-                /** Whether the fetch-layer takeover is enabled in this deployment. */
                 enabled: resolved.uaOverride,
-                /** Whether this plugin's wrapper currently owns the global fetch. */
                 installed: headerOverlayInstalled(),
-                /** Routes whose configured request headers are sent, by origin.
-                 *  Credential-shaped values are masked: this is a status report,
-                 *  not the editor's data source (the editor reads the settings
-                 *  document through its own face), so no consumer needs them. */
                 overrides: index.overrides.map(entry => ({
                   origin: entry.origin,
                   route: entry.route,
                   headers: maskSensitiveHeaders(entry.headers),
                   ...(entry.userAgent === undefined ? {} : { userAgent: entry.userAgent }),
                 })),
-                /** Same-origin routes with different User-Agent values. */
                 conflicts: index.conflicts,
-                /** Same-origin differences for any configured request header,
-                 *  with credential-shaped values masked the same way. */
                 headerConflicts: index.headerConflicts.map(conflict => ({
                   ...conflict,
                   values: sensitiveHeader(conflict.header)
                     ? conflict.values.map(() => SENSITIVE_HEADER_MASK)
                     : conflict.values,
                 })),
-                /** What was found of the plugins that rewrite the same surface. */
                 environment: environmentConflicts,
               },
             })

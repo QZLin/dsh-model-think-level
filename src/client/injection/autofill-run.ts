@@ -1,47 +1,26 @@
-/**
- * The running auto-fill complement (issue #7).
- *
- * The host fills once at boot. Everything a session adds afterwards is filled
- * HERE, on the idle pass: that is the only moment no official card is holding a
- * revision baseline a write would invalidate.
- *
- * @module dsh-model-think-level/client/injection/autofill-run
- */
-
 import { AUTOFILL_CONFIG_PATH, PI_AI_NS } from '../../constants.js'
 import { buildAutofillPatch } from '../../autofill.js'
 import { describeNamespace, userProvidersOf } from '../ops.js'
 import type { RemoteApi, SettingsJoin } from '../types.js'
 
-/** What the complement needs from its host. */
 export interface IdleAutofillDeps {
-  /** The settings remote. */
   api: RemoteApi
 }
 
-/** The complement's face. */
 export interface IdleAutofill {
-  /** Run the complement; fire-and-forget on the injector's idle pass. */
   run: (join?: SettingsJoin) => void
-  /** Drop the host-switch snapshot; the next idle run reads it again. */
   invalidate: () => void
 }
 
-/**
- * Build the auto-fill complement.
- * @param deps - the settings remote.
- * @returns the complement's {@link IdleAutofill} face.
- */
 export function createIdleAutofill(deps: IdleAutofillDeps): IdleAutofill {
   let autofillSwitches: Promise<{ autofill: boolean; modalityAutofill: boolean }> | undefined
   let generation = 0
 
   /**
-   * Cache successful host-switch reads until refresh. A `dsh.client`
-   * declaration carries no plugin config, so a deployment configured
-   * `autofill: false` would otherwise still be written to from the page.
-   * An unreachable or older host keeps the documented defaults for this run,
-   * but a later run retries instead of retaining a permissive failure forever.
+   * Cache successful host-switch reads until refresh. A `dsh.client` declaration carries no plugin
+   * config, so a deployment configured `autofill: false` would otherwise still be written to from
+   * the page. An unreachable or older host keeps the documented defaults for this run, but a later
+   * run retries instead of retaining a permissive failure forever.
    */
   const autofillSwitchesOf = (): Promise<{ autofill: boolean; modalityAutofill: boolean }> => {
     if (autofillSwitches !== undefined) return autofillSwitches
@@ -69,9 +48,8 @@ export function createIdleAutofill(deps: IdleAutofillDeps): IdleAutofill {
   }
 
   /**
-   * Fill the models this session added, through the very patch builder the
-   * host's boot pass uses (so one suggestion can never produce two different
-   * documents). Runs on the idle pass only.
+   * Fill the models this session added, through the very patch builder the host's boot pass uses
+   * (so one suggestion can never produce two different documents). Runs on the idle pass only.
    */
   const runIdleAutofill = async (seeded?: SettingsJoin): Promise<void> => {
     const runGeneration = generation

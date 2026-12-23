@@ -1,32 +1,18 @@
-/**
- * Saved per-model facts for the composer. The host model catalog projects
- * id/name/reasoning but omits the plugin-owned answers — input modalities, the
- * image-generation marker (生图), and the declared context window — so badges,
- * the switcher's image-generation filter and its capacity tag all read the
- * settings document. Keep provider and model keys separate: relay ids can be
- * shared by providers whose answers differ.
- */
 import { isRecord } from '../shared.js'
 import { INPUT_IMAGE_GEN_MARKER } from '../constants.js'
 import { describeNamespace, providersOf } from './ops.js'
 import type { RemoteApi } from './types.js'
 
-/** What the document says about one model, as the composer surfaces consume it. */
 export interface ModelFacts {
-  /** The saved input-modality declaration, when the model declares one. */
   input?: readonly string[]
-  /** Whether the model is declared an image generator (生图). */
   imageGen?: boolean
-  /** The declared context window, when the model carries one. */
   contextWindow?: number
 }
 
 export type ConfiguredInputSnapshot = ReadonlyMap<string, ReadonlyMap<string, ModelFacts>>
 
-/** Stable empty snapshot for a composer mounted without a settings reader. */
 export const EMPTY_CONFIGURED_INPUTS: ConfiguredInputSnapshot = new Map()
 
-/** Saved model facts, shared by composer mounts and refreshed on settings pushes. */
 export interface ConfiguredInputs {
   getSnapshot(): ConfiguredInputSnapshot
   subscribe(listener: () => void): () => void

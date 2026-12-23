@@ -1,26 +1,11 @@
-/**
- * The reasoning-effort slider enable toggle. The item form is the upstream
- * plugin's setting row ported VERBATIM (title, description, state, switch —
- * colors, sizes and spacing included), wrapped in the requested boxed
- * container on the Models settings page below the add-provider and
- * add-custom-provider actions. Mounted through the official
- * 'settings.models.footer' slot.
- *
- * The big-fish slider setting is deliberately gone: that feature was not
- * carried into this integration.
- *
- * @module dsh-model-think-level/client/SliderToggle
- */
 import { createElement, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { setSliderEnabled, sliderEnabled, subscribeSliderEnabled } from './slider-pref.js'
 
 export interface SliderToggleProps {
-  /** Localized copy (the plugin's bound translator). */
   t: (key: string, params?: Record<string, string | number>) => string
 }
 
-/** One boxed setting row: label copy (upstream .re-setting-row form), live state, and the switch. */
 export function SliderToggle(props: SliderToggleProps): ReactNode {
   const { t } = props
   const enabled = useSyncExternalStore(subscribeSliderEnabled, sliderEnabled)

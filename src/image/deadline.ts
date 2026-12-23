@@ -1,4 +1,3 @@
-/** One cancellable budget shared by every asynchronous phase of an image call. */
 export interface ImageDeadline {
   readonly signal: AbortSignal
   check(): void
@@ -7,9 +6,9 @@ export interface ImageDeadline {
 }
 
 /**
- * Factories run only after the cancellation listener is installed. The race
- * bounds even a dependency that ignores signal; both late outcomes are consumed.
- * It cannot physically stop such a dependency or preempt synchronous work.
+ * Factories run only after the cancellation listener is installed. The race bounds even a
+ * dependency that ignores signal; both late outcomes are consumed. It cannot physically stop such
+ * a dependency or preempt synchronous work.
  */
 export function createImageDeadline(
   timeoutMs: number,

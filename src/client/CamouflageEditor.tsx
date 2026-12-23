@@ -1,34 +1,20 @@
 /**
- * The request-camouflage section of a provider's advanced configuration.
- *
- * It is a SECTION of the advanced pane, not a second card: it renders inside
- * the request-header section's own container (`HeadersEditor` takes it as
- * `extras`), below the header table and above the pane's single commit row, and
- * separates itself from the headers with the same hairline the host draws
- * between card sections. That is also what puts the pane's 取消/保存 under BOTH
- * sections, which is the shape the pane was supposed to have: one form, one
- * commit row.
- *
- * The choice is a DRAFT until the pane's Save runs. This module therefore only
- * renders the switch; {@link useCamouflage} holds the draft, reads the stored
- * value and commits it, and the pane wires the commit into its own Save. A
- * preset that is clicked and then abandoned with 取消 never reaches the host.
- *
- * The create-provider card has no commit row of its own (its 保存 is the
- * official one that declares the route), so it uses {@link CamouflageField}:
- * the same switch, committed as soon as it is chosen — inert until the route
- * exists, which is exactly the moment that card's 保存 creates it.
- *
- * @module dsh-model-think-level/client/CamouflageEditor
+ * It is a SECTION of the advanced pane, not a second card: it renders inside the request-header
+ * section's own container (`HeadersEditor` takes it as `extras`), below the header table and above
+ * the pane's single commit row, and separates itself from the headers with the same hairline the
+ * host draws between card sections. That is also what puts the pane's 取消/保存 under BOTH sections,
+ * which is the shape the pane was supposed to have: one form, one commit row. The choice is a
+ * DRAFT until the pane's Save runs. This module therefore only renders the switch; {@link
+ * useCamouflage} holds the draft, reads the stored value and commits it, and the pane wires the
+ * commit into its own Save. A preset that is clicked and then abandoned with 取消 never reaches the
+ * host.
  */
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { CAMOUFLAGE_PATH, PLUGIN_ID } from '../constants.js'
 
-/** One identity the host understands. Kept in step with `camouflage.ts`. */
 type CamouflagePreset = 'codex' | 'claude'
 
-/** What `GET /dsh-model-think-level/camouflage` answers. */
 interface CamouflageStatus {
   readonly presets: readonly CamouflagePreset[]
   readonly providers: Readonly<Record<string, CamouflagePreset>>
@@ -41,7 +27,6 @@ interface CamouflageReply {
   readonly error?: unknown
 }
 
-/** The identities this build offers, in display order. */
 const OPTIONS: readonly { value: CamouflagePreset | undefined; labelKey: string }[] = [
   { value: undefined, labelKey: 'camouflageOff' },
   { value: 'codex', labelKey: 'camouflageCodex' },
@@ -70,31 +55,16 @@ function statusOf(reply: CamouflageReply): CamouflageStatus | undefined {
   }
 }
 
-/** The switch's copy, as the host slot hands it down. */
 type Copy = (key: string, params?: Record<string, string | number>) => string
 
-/** Everything the switch needs to paint: no reads, no writes. */
 export interface CamouflageEditorProps {
-  /** Localized copy. */
   t: Copy
-  /** The draft the pane currently holds; `undefined` is 关闭. */
   value: CamouflagePreset | undefined
-  /** Whether this build's request seams are in place. */
   installed: boolean
-  /** Disable the options (the stored value is still being read). */
   disabled?: boolean
-  /** Report a choice; the pane decides when it is written. */
   onChange: (next: CamouflagePreset | undefined) => void
 }
 
-/**
- * Render the disguise switch.
- *
- * Presentational on purpose: the pane's Save owns the write, so a click here
- * changes what the form holds and nothing else.
- * @param props - draft value, availability and the change sink.
- * @returns the section.
- */
 export function CamouflageEditor({ t, value, installed, disabled = false, onChange }: CamouflageEditorProps): ReactNode {
   // One row, not a stack: the title on the left, the three choices on the right.
   // The paragraph that used to explain the choices above them is still in the
@@ -133,40 +103,21 @@ export function CamouflageEditor({ t, value, installed, disabled = false, onChan
   )
 }
 
-/** The draft one route's pane holds, plus the two seams the pane drives. */
 export interface CamouflageDraft {
-  /** The value on screen — the draft, not necessarily the stored one. */
   value: CamouflagePreset | undefined
-  /** The value the host currently has, i.e. what 取消 restores. */
   saved: CamouflagePreset | undefined
-  /** Whether this build's request seams are in place. */
   installed: boolean
-  /** Whether the stored value is still being read. */
   loading: boolean
-  /** Replace the draft. Writes nothing. */
   setValue: (next: CamouflagePreset | undefined) => void
-  /** Restore the stored value (the pane's 取消). */
   reset: () => void
   /**
-   * Write the draft, if it differs from the stored value.
-   *
-   * Rejects when the host route could not be reached, so the pane can keep
-   * itself open instead of dismissing over a write that did not happen.
-   * @param next - the value to write instead of the one on screen (an
-   *   immediate-mode caller passes its own choice: state updates are async).
+   * Rejects when the host route could not be reached, so the pane can keep itself open instead of
+   * dismissing over a write that did not happen. immediate-mode caller passes its own choice:
+   * state updates are async).
    */
   commit: (next?: { preset: CamouflagePreset | undefined }) => Promise<void>
 }
 
-/**
- * Read, hold and commit one route's disguise.
- *
- * The stored value is read once per route and seeds the draft; nothing is
- * written until {@link CamouflageDraft.commit} runs.
- * @param route - the provider route this pane edits.
- * @param t - localized copy (for the error the caller renders).
- * @returns the draft and its seams.
- */
 export function useCamouflage(route: string, t: Copy): CamouflageDraft {
   const [saved, setSaved] = useState<CamouflagePreset | undefined>(undefined)
   const [value, setValue] = useState<CamouflagePreset | undefined>(undefined)
@@ -240,15 +191,6 @@ export function useCamouflage(route: string, t: Copy): CamouflageDraft {
   return { value, saved, installed, loading, setValue: choose, reset, commit }
 }
 
-/**
- * The create-provider card's copy of the section: the same switch, committed
- * on click.
- *
- * That card has no commit row — the official 保存 declares the route the
- * disguise is addressed to — so holding a draft here would have nothing to
- * release it. The write is inert until that route exists, so choosing here and
- * saving the card is still the one moment the identity starts being sent.
- */
 export function CamouflageField({ route, t }: { route: string; t: Copy }): ReactNode {
   const draft = useCamouflage(route, t)
   const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | undefined>(undefined)

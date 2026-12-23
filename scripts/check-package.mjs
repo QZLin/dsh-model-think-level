@@ -1,4 +1,3 @@
-/** Check what pnpm will ship, after a successful build. No registry access required. */
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 

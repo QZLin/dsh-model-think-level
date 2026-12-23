@@ -1,50 +1,20 @@
 /**
- * The provider editor's three-tab takeover for the official Models settings
- * page.
- *
- * The official editor presents one provider as a single long column — identity
- * fields, then the model list, then (one section further up the card) this
- * plugin's request-header editor — and the column keeps growing with every
- * feature. This pass re-presents the same content as three tabs:
- *
- *   `provider` — the official identity fields (display name, key, base URL,
- *                protocol); the editor's own header and action row stay put.
- *   `models`   — the official model list, the rows the effort editor seats
- *                into.
- *   `advanced` — the plugin's request-header section, which the provider-card
- *                slot already mounts and which owns its own save/cancel.
- *
- * The takeover is pure CSS, by the same iron rule every pass here follows:
- * React owns the official children, so none of them move. The card carries the
- * active tab (`data-bre-tab`), each region carries its tab membership
- * (`data-bre-region`), and the stylesheet — not this module — decides what is
- * visible.
- *
- * The bar is NOT part of that DOM, and this module never inserts it. It is
- * React-rendered by {@link EditorTabBar} inside the plugin's own request-header
- * mount, which the provider-card slot already guarantees is a child of the
- * card; the stylesheet reveals it the moment the card carries the takeover
- * class. An earlier revision inserted the bar straight into the official child
- * list from here, which made it a foreign node in a React-reconciled list: it
- * was at the mercy of the next render, and the insertion itself needed the
- * headers mount to be a DIRECT child of the card — an anchor this module cannot
- * verify and which threw (aborting the whole scan) when it did not hold. Owning
- * the bar inside our own subtree removes both hazards: the pass below only ever
- * writes attributes, and the slot component publishes the card's open state the
- * same way.
- *
- * Everything degrades to the official page: a card whose structure this pass
- * cannot recognise (host redesign, partial render) is left exactly as the
- * official page built it, a card whose takeover throws is rolled back the same
- * way, and every attribute write is compared before it lands so the scan never
- * feeds the MutationObserver its own tail.
- *
- * The same visit also dresses the provider's API-key field with its reveal eye
- * ({@link revealKeyField}) and its key controls ({@link enhanceKeyManagerField}),
- * because that field's shape is decided by exactly the same classification and
- * its affordances have to come and go with the takeover.
- *
- * @module dsh-model-think-level/client/injection/editor-tabs
+ * The bar is NOT part of that DOM, and this module never inserts it. It is React-rendered by
+ * {@link EditorTabBar} inside the plugin's own request-header mount, which the provider-card slot
+ * already guarantees is a child of the card; the stylesheet reveals it the moment the card carries
+ * the takeover class. An earlier revision inserted the bar straight into the official child list
+ * from here, which made it a foreign node in a React-reconciled list: it was at the mercy of the
+ * next render, and the insertion itself needed the headers mount to be a DIRECT child of the card
+ * — an anchor this module cannot verify and which threw (aborting the whole scan) when it did not
+ * hold. Owning the bar inside our own subtree removes both hazards: the pass below only ever
+ * writes attributes, and the slot component publishes the card's open state the same way.
+ * Everything degrades to the official page: a card whose structure this pass cannot recognise
+ * (host redesign, partial render) is left exactly as the official page built it, a card whose
+ * takeover throws is rolled back the same way, and every attribute write is compared before it
+ * lands so the scan never feeds the MutationObserver its own tail. The same visit also dresses the
+ * provider's API-key field with its reveal eye ({@link revealKeyField}) and its key controls
+ * ({@link enhanceKeyManagerField}), because that field's shape is decided by exactly the same
+ * classification and its affordances have to come and go with the takeover.
  */
 
 import { setAttr, setClass, setHidden, setText } from './dom.js'
@@ -52,134 +22,95 @@ import { KEY_MANAGED_CLASS, enhanceKeyManagerField, resetKeyManagerField, teardo
 import { KEY_FIELD_CLASS, resetKeyField, revealKeyField } from './key-reveal.js'
 import { scrollHostOf } from './row-drag.js'
 
-/** Marks the tab bar the plugin's own tab-bar component renders (one per card). */
 const TABS_CLASS = 'bre-editor-tabs'
 
-/** One button inside the bar; carries its tab id. */
 const TAB_BUTTON_CLASS = 'bre-editor-tab'
 
-/** The attribute holding a button's tab id. */
 const TAB_ID_ATTR = 'data-bre-tab-id'
 
-/** Set on a card whose editor has been re-presented as tabs. */
 const TABBED_CLASS = 'bre-tabbed'
 
-/** The card's active tab id; the region-visibility CSS keys on it. */
 const TAB_ATTR = 'data-bre-tab'
 
-/**
- * The provider route a card edits, as published by the provider-card slot on
- * its own mount (`src/client/injection/provider-card-slot.ts` writes
- * `data-bre-provider={route}` on `.bre-headers-host`). Read here rather than
- * imported: an import of the slot would close a cycle back through the tab bar
- * this module backs. Absent on the add-provider form, which edits no route yet.
- */
 const PROVIDER_ROUTE_ATTR = 'data-bre-provider'
 
-/** Tags an element as the pane content of one tab. */
 const REGION_ATTR = 'data-bre-region'
 
-/** Tags the official editor body, hidden on the advanced tab but for the panes. */
 const BODY_ATTR = 'data-bre-editor-body'
-/** Marks the official RetryPolicyEditor field hidden inside a taken-over card. */
 const RETRY_HIDDEN_ATTR = 'data-bre-hide-retry'
 
-/** Tags the official commit/cancel row — and the wrappers between it and the
- * body — on a card that must keep that row on EVERY tab. Only the create card
- * gets the mark: there the row's 创建提供商 is the save the 高级配置 pane's
- * draft is written with, while an existing provider's advanced pane carries a
- * save of its own and its footer stays out of the way. */
+/**
+ * Tags the official commit/cancel row — and the wrappers between it and the body — on a card that
+ * must keep that row on EVERY tab. Only the create card gets the mark: there the row's 创建提供商 is
+ * the save the 高级配置 pane's draft is written with, while an existing provider's advanced pane
+ * carries a save of its own and its footer stays out of the way.
+ */
 const FOOTER_ATTR = 'data-bre-footer'
 
-/** The row itself: the ONE node in the chain whose children (its buttons) are
- * content rather than layout to be dropped. */
 const FOOTER_ROW = 'row'
 
-/** A wrapper on the way from the body down to that row. The advanced tab keeps
- * these visible and hides everything else inside them. */
 const FOOTER_PATH = 'path'
 
-/** Remembers a `<details>` this pass forced open (the official "Customized"
- * group starts collapsed; with the tab bar in charge it must stay expanded).
- * The value records the state the pass found, so cleanup can restore it. */
+/**
+ * Remembers a `<details>` this pass forced open (the official "Customized" group starts collapsed;
+ * with the tab bar in charge it must stay expanded). The value records the state the pass found,
+ * so cleanup can restore it.
+ */
 const DETAILS_MEMO_ATTR = 'data-bre-details'
-/** Remembers a 0.3+ `FoldSection` (`section.fold > .foldBody[hidden]`) whose
- * body this pass un-hid so its classified fields or model list are visible
- * under their own tabs. */
 const FOLD_BODY_MEMO_ATTR = 'data-bre-fold-body'
 
-/** The plugin's request-header mount inside a provider card. It stays visible
- * on every tab — it carries the tab bar; only the section inside it is a pane. */
 const HEADERS_HOST_SELECTOR = '.bre-headers-host'
 
-/** The request-header section itself: the `advanced` pane. */
 const HEADERS_SECTION_SELECTOR = '.bre-headers'
 
-/** Tab ids, in display order. */
 const TAB_PROVIDER = 'provider'
 const TAB_MODELS = 'models'
 const TAB_ADVANCED = 'advanced'
 const TAB_IDS = [TAB_PROVIDER, TAB_MODELS, TAB_ADVANCED] as const
 
 /**
- * A region id that is NEVER a tab. The pane rules only ever reveal the tab
- * ids above, so a region tagged with this one stays hidden on every tab — which
- * is exactly what a part of the editor that the card already shows elsewhere
- * needs. Today that is the editor's own header (its title repeats the card
- * row's provider name, and its route tag repeats the row's route tag).
+ * A region id that is NEVER a tab. The pane rules only ever reveal the tab ids above, so a region
+ * tagged with this one stays hidden on every tab — which is exactly what a part of the editor that
+ * the card already shows elsewhere needs. Today that is the editor's own header (its title repeats
+ * the card row's provider name, and its route tag repeats the row's route tag).
  */
 const REGION_NONE = 'none'
 
-/** A tab id, as both the bar and the card attribute spell it. */
 export type EditorTabId = (typeof TAB_IDS)[number]
 
-/** The tab ids, in display order, for the tab-bar component. */
 export const EDITOR_TAB_IDS: readonly EditorTabId[] = TAB_IDS
 
-/** The bar's class, a button's class and a button's tab-id attribute, exported
- * so the component that renders the bar and the pass that labels it spell the
- * contract once. */
 export const EDITOR_TABS_CLASS = TABS_CLASS
 export const EDITOR_TAB_BUTTON_CLASS = TAB_BUTTON_CLASS
 export const EDITOR_TAB_ID_ATTR = TAB_ID_ATTR
 
-/** The structural probes of an OPEN official editor — the same signals the
- * editor reconcile and the write fence already trust. */
 const EDITOR_PROBE =
   '[class*="editorActions"], [class*="modelList"], [class*="modelCatalog"], [class*="modelEntry"]'
 
-/** Elements that ARE the model list itself — classified as the models pane on
- * sight. The live editor nests the catalog inside the "Customized" disclosure
- * together with the identity fields; anything up to this boundary is a group
- * to step inside, and the boundary itself is where the sorting stops (model
- * rows carry inputs of their own, which must never sort as provider fields). */
+/**
+ * Elements that ARE the model list itself — classified as the models pane on sight. The live
+ * editor nests the catalog inside the "Customized" disclosure together with the identity fields;
+ * anything up to this boundary is a group to step inside, and the boundary itself is where the
+ * sorting stops (model rows carry inputs of their own, which must never sort as provider fields).
+ */
 const MODELS_TERMINAL =
   '[class*="modelCatalog"], [class*="modelList"], [class*="modelEntry"], section[class*="fold"]:has([class*="modelList"], [class*="modelEntry"], [class*="addModelButton"])'
 
-/** A provider card: a row with an open editor, or the create-provider card. */
 const CARD_PROBE = '[class*="rowCard"], [class*="addCard"], li'
 
-/** One half of the create-provider card's form. That card is the only card with
- * more than one, and the official page keeps both mounted once visited, hiding
- * the inactive one with `hidden`. */
 const ADD_PANEL_SELECTOR = '[class*="addPanel"]'
 
-/** The plugin's own mount on a create-provider card (`CREATE_HOST_CLASS` in
- * `src/client/injection/add-card.ts`) — how this pass tells the card that is
- * CREATING a provider from one editing a route that already exists. Spelled
- * here rather than imported: the add-card pass drives this module, and an import
- * would close the cycle back through the tab bar. */
 const CREATE_HOST_SELECTOR = '.bre-create-host'
 
-/** Per-scan bookkeeping (one instance lives in `models-page.ts`). */
 export interface EditorTabsState {
-  /** Cards whose takeover threw and had to be rolled back. A card that cannot
-   * be taken over must not repeat its complaint on every scan. */
+  /**
+   * Cards whose takeover threw and had to be rolled back. A card that cannot be taken over must
+   * not repeat its complaint on every scan.
+   */
   readonly warned: WeakSet<Element>
 }
 
 export interface EditorTabsDeps {
-  /** The plugin's own translator, for the tab labels. */
   t: (key: string, params?: Record<string, string | number>) => string
 }
 
@@ -188,30 +119,21 @@ export function createEditorTabsState(): EditorTabsState {
 }
 
 /**
- * The card a plugin mount sits in. Both the slot component (publishing the
- * card's open state, switching tabs) and this pass resolve the card through
- * this one rule, so a card can never be taken over by one and addressed by the
- * other.
+ * The card a plugin mount sits in. Both the slot component (publishing the card's open state,
+ * switching tabs) and this pass resolve the card through this one rule, so a card can never be
+ * taken over by one and addressed by the other.
  */
 export function editorCardOf(element: Element | null): HTMLElement | null {
   return element === null ? null : element.closest<HTMLElement>(CARD_PROBE)
 }
 
 /**
- * The part of a card that presents its editor.
- *
- * A provider ROW has one editor and this returns the card itself. The
- * create-provider card has TWO form halves — the built-in catalogue and the
- * custom API declaration — and the official page mounts each once it is visited
- * and hides the inactive one with `hidden`. Every lookup below is scoped to the
- * visible half, because the hidden one carries a provider-card slot of its own:
- * the plugin's mount inside it publishes a route, a tab bar and a headers
- * section, and reading those would dress the visible form with the hidden
- * form's provider.
- *
- * A card with both halves hidden (mid-swap, before React commits the show) and
- * a card with none are both scoped to the card, which is the rule this module
- * has always applied to a single-form card.
+ * A provider ROW has one editor and this returns the card itself. The create-provider card has TWO
+ * form halves — the built-in catalogue and the custom API declaration — and the official page
+ * mounts each once it is visited and hides the inactive one with `hidden`. Every lookup below is
+ * scoped to the visible half, because the hidden one carries a provider-card slot of its own: the
+ * plugin's mount inside it publishes a route, a tab bar and a headers section, and reading those
+ * would dress the visible form with the hidden form's provider.
  */
 export function activeScopeOf(card: HTMLElement): HTMLElement {
   for (const child of Array.from(card.children)) {
@@ -221,24 +143,11 @@ export function activeScopeOf(card: HTMLElement): HTMLElement {
 }
 
 /**
- * Switch one card to a tab. The card attribute is the single source of truth:
- * the stylesheet swaps the pane on the attribute alone, and the bar's buttons
- * follow it here.
- *
- * Switching panes changes the card's height (the model list is far taller than
- * the identity fields), and the browser's scroll anchoring then keeps a node
- * near the card's BOTTOM visually stable — the card's header walks up the
- * viewport. The card's top is re-pinned here instead: the scroll host's offset
- * is measured against the card's viewport position before the switch and
- * restored against it after, so the header stays put and the card grows
- * DOWNWARD.
- *
- * The restore ADDS the delta to the offset, the way {@link pinCardTop} does:
- * a card that has moved down the screen is brought back by scrolling down the
- * document. Subtracting it works only while the delta is 0 — which is the
- * common case here, because the suppression below is what stops the browser
- * from moving the offset in the first place — and drives the card the wrong way
- * on the occasion the swap really did move it.
+ * The restore ADDS the delta to the offset, the way {@link pinCardTop} does: a card that has moved
+ * down the screen is brought back by scrolling down the document. Subtracting it works only while
+ * the delta is 0 — which is the common case here, because the suppression below is what stops the
+ * browser from moving the offset in the first place — and drives the card the wrong way on the
+ * occasion the swap really did move it.
  */
 export function selectEditorTab(card: HTMLElement, id: EditorTabId): void {
   // A repeat click changes no pane. Keep the foreign bar's aria state in step,
@@ -271,12 +180,6 @@ export function selectEditorTab(card: HTMLElement, id: EditorTabId): void {
   })
 }
 
-/**
- * Visit every open provider editor and make sure it presents as tabs.
- * Idempotent: a card that already carries the takeover is only relabelled,
- * which is also how a language switch reaches the page. Cards the pass no
- * longer recognises as open fall back to the official one-column layout.
- */
 export function reconcileEditorTabs(root: HTMLElement, deps: EditorTabsDeps, state: EditorTabsState): void {
   if (!root.isConnected) return
   const open = new Set<HTMLElement>()
@@ -305,8 +208,6 @@ export function reconcileEditorTabs(root: HTMLElement, deps: EditorTabsDeps, sta
   }
 }
 
-/** Remove every takeover mark. The bar is the tab-bar component's own DOM and
- * is hidden, not removed, by dropping the class it is revealed under. */
 export function teardownEditorTabs(): void {
   for (const card of Array.from(document.querySelectorAll<HTMLElement>(`.${TABBED_CLASS}`))) {
     card.classList.remove(TABBED_CLASS)
@@ -354,10 +255,6 @@ export function teardownEditorTabs(): void {
   teardownKeyManager()
 }
 
-/**
- * The body of the open editor inside `scope` (a card, or one half of the
- * create-provider card's form), or undefined when unrecognisable.
- */
 function editorBodyOf(scope: HTMLElement): HTMLElement | undefined {
   for (const child of Array.from(scope.children)) {
     if (!(child instanceof HTMLElement)) continue
@@ -376,36 +273,21 @@ function editorBodyOf(scope: HTMLElement): HTMLElement | undefined {
   return node !== null && node !== scope ? node : undefined
 }
 
-/** One editor body sorted into tab panes. */
 interface BodyRegions {
-  /** The editor's own header (title + route tag). The card row directly above
-   * already shows both, so the pass tags it {@link REGION_NONE}: hidden on
-   * every tab. */
   header?: HTMLElement
-  /** The model list's container; absent when the provider has no catalogue. */
   models?: HTMLElement
-  /** The commit/cancel row; always visible. */
   actions: HTMLElement
-  /** Every remaining child — the provider identity fields. */
   fields: HTMLElement[]
 }
 
 /**
- * Sort the body into panes. Undefined when the shape is not the editor this
- * module knows: the identity fields and the action row must be present, or the
- * card is left alone.
- *
- * The model list is deliberately NOT required. A provider with no catalogue
- * yet still has an editor worth tabbing — the fields are exactly the ones a
- * user is looking for — so a missing catalogue only costs the Models tab
- * (which the bar hides) rather than the whole takeover.
- *
- * The live editor does not keep its panes as flat siblings: identity fields
- * and the model catalog share one `<details>` group ("Customized"), so a
- * child that carries the model probes *and* form controls is treated as a
- * grouping wrapper — its children are sorted instead of the group itself
- * becoming one pane. The sort never steps past `MODELS_TERMINAL`, where the
- * catalog's own model rows (inputs of their own) live.
+ * Sort the body into panes. Undefined when the shape is not the editor this module knows: the
+ * identity fields and the action row must be present, or the card is left alone. The live editor
+ * does not keep its panes as flat siblings: identity fields and the model catalog share one
+ * `<details>` group ("Customized"), so a child that carries the model probes *and* form controls
+ * is treated as a grouping wrapper — its children are sorted instead of the group itself becoming
+ * one pane. The sort never steps past `MODELS_TERMINAL`, where the catalog's own model rows
+ * (inputs of their own) live.
  */
 function classifyBody(body: HTMLElement): BodyRegions | undefined {
   const regions = {
@@ -421,7 +303,6 @@ function classifyBody(body: HTMLElement): BodyRegions | undefined {
   return { header, models, actions, fields }
 }
 
-/** Recursion cap: the live nesting is body → details → body → catalog. */
 const CLASSIFY_MAX_DEPTH = 4
 
 type BodyRegionsDraft = {
@@ -494,17 +375,6 @@ function classifyChildren(container: HTMLElement, regions: BodyRegionsDraft, dep
   }
 }
 
-/**
- * Mark a commit row, and every wrapper on the path up to the body, as the
- * footer the advanced tab keeps.
- *
- * The advanced tab's rule hides the body's unmarked children, so a marked row
- * nested inside a wrapper — the live editor folds fields, catalogue and footer
- * into one "Customized" group — needs that wrapper marked with it, or hiding the
- * wrapper takes the footer down as well. The wrappers are marked `path` and the
- * row `row`: a `path` wrapper hides its own unmarked children, while the row's
- * children — the buttons themselves — are the content being kept.
- */
 function markFooterRow(row: HTMLElement, body: HTMLElement): void {
   // A row outside this body is not this body's footer.
   if (!body.contains(row)) return
@@ -517,16 +387,16 @@ function markFooterRow(row: HTMLElement, body: HTMLElement): void {
   }
 }
 
-/** The provider route the form in `scope` edits, when the slot has published
- * one. Scoped, so the hidden half of the create-provider card can never lend
- * its route to the visible one. */
+/**
+ * The provider route the form in `scope` edits, when the slot has published one. Scoped, so the
+ * hidden half of the create-provider card can never lend its route to the visible one.
+ */
 function providerRouteOf(scope: HTMLElement): string | undefined {
   const host = scope.querySelector<HTMLElement>(`[${PROVIDER_ROUTE_ATTR}]`)
   const route = host?.getAttribute(PROVIDER_ROUTE_ATTR)
   return route === null || route === undefined || route === '' ? undefined : route
 }
 
-/** Tag one open editor card for the takeover. */
 function applyTabs(card: HTMLElement, deps: EditorTabsDeps): void {
   // Everything below is read from the half of the card that is actually
   // showing: a two-form card (the create-provider card) keeps its other half
@@ -603,18 +473,10 @@ function applyTabs(card: HTMLElement, deps: EditorTabsDeps): void {
 }
 
 /**
- * Keep the bar in step with the card.
- *
- * The bar's STRUCTURE belongs to the tab-bar component; this pass owns the copy
- * (a language switch relabels the official page, and the bar must be relabelled
- * with it), the availability of each pane, and the selected state. All three
- * are written only when they differ, so a settled page produces no mutation of
- * its own.
- *
- * The bar is looked up in the card's VISIBLE half: the create-provider card's
- * two halves both carry one — the catalogue's comes from the slot the official
- * page renders there, the custom form's is mounted by the create-card pass —
- * and only the visible half's is the one this card is switching.
+ * The bar's STRUCTURE belongs to the tab-bar component; this pass owns the copy (a language switch
+ * relabels the official page, and the bar must be relabelled with it), the availability of each
+ * pane, and the selected state. All three are written only when they differ, so a settled page
+ * produces no mutation of its own.
  */
 function syncTabBar(card: HTMLElement, scope: HTMLElement, deps: EditorTabsDeps, available: ReadonlySet<string>): void {
   const bar = scope.querySelector<HTMLElement>(`.${TABS_CLASS}`)
@@ -628,8 +490,6 @@ function syncTabBar(card: HTMLElement, scope: HTMLElement, deps: EditorTabsDeps,
   syncSelected(card, bar)
 }
 
-/** Mark the active button. The panes follow the card's attribute in CSS, so
- * this is the bar's own state (and assistive tech's), not the pane switch. */
 function syncSelected(card: HTMLElement, bar?: HTMLElement): void {
   const target = bar ?? activeScopeOf(card).querySelector<HTMLElement>(`.${TABS_CLASS}`)
   if (target === null) return
@@ -646,7 +506,6 @@ function tabOf(bar: HTMLElement, id: string): HTMLElement | undefined {
   return undefined
 }
 
-/** Drop the takeover from one card, back to the official one-column layout. */
 function cleanupCard(card: HTMLElement): void {
   // The bar is NOT removed here: it is the tab-bar component's own DOM, and
   // React unmounts it with the card. Leaving the takeover class off is all it
@@ -670,11 +529,6 @@ function cleanupCard(card: HTMLElement): void {
   restoreGroups(card)
 }
 
-/**
- * Whether a classified field is the official `RetryPolicyEditor` group
- * (`role="group"` with `aria-labelledby="...-retryPolicy-label"` or containing
- * `retryBody` / `retryFold` or a select whose options name retry modes).
- */
 function isRetryPolicyField(field: HTMLElement): boolean {
   if (field.matches('[class*="retry"], [aria-labelledby*="retry" i]')) return true
   if (field.querySelector('[class*="retryBody"], [class*="retryFold"], [aria-labelledby*="retry" i]') !== null) return true
@@ -689,13 +543,6 @@ function isRetryPolicyField(field: HTMLElement): boolean {
   }
   return false
 }
-/**
- * The official "Customized" group renders collapsed by default; with the tab
- * bar in charge there is no summary row left to expand it, so any group inside
- * a taken-over body is forced open. A memo attribute records the groups this
- * pass opened (vs. ones the page rendered open) so cleanup restores exactly
- * those.
- */
 function forceGroupsOpen(body: HTMLElement): void {
   for (const group of Array.from(body.querySelectorAll('details'))) {
     // 0.3+ `RetryPolicyEditor` renders its backoff parameters inside a nested
@@ -719,7 +566,6 @@ function forceGroupsOpen(body: HTMLElement): void {
   }
 }
 
-/** Undo {@link forceGroupsOpen}: re-close the groups the pass opened. */
 function restoreGroups(card: HTMLElement): void {
   for (const group of Array.from(card.querySelectorAll(`details[${DETAILS_MEMO_ATTR}]`))) {
     group.removeAttribute('open')

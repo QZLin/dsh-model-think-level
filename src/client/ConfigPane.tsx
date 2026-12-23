@@ -1,20 +1,9 @@
 /**
- * The plugin's config pane: a floating panel ABOVE the settings dialog
- * (z-index 1010 — the dialog's own opaque mask sits at 1000), opened from the
- * Models-page title-row button.
- *
- * Cards, per the design's folded card-list shape: 「生图」 (enable switch on
- * the head line; the params row and the default-model select in the folded
- * body, plus the host's verbatim reason when `tools.register` threw) and
- * 「失败详情」. The marked image models surface
- * as the select's options; marking itself lives on the Models page (展开模型行
- * → 输入模态 → 勾选「生图」), so the pane keeps no list and no empty state of
- * its own.
- *
- * Esc / backdrop / ✕ close it; the wrapper unmounts and the page keeps
- * whatever the pane saved.
- *
- * @module dsh-model-think-level/client/ConfigPane
+ * Cards, per the design's folded card-list shape: 「生图」 (enable switch on the head line; the params
+ * row and the default-model select in the folded body, plus the host's verbatim reason when
+ * `tools.register` threw) and 「失败详情」. The marked image models surface as the select's options;
+ * marking itself lives on the Models page (展开模型行 → 输入模态 → 勾选「生图」), so the pane keeps no list and
+ * no empty state of its own.
  */
 
 import { createElement, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -37,27 +26,23 @@ import {
 import { describeNamespace, providersOf } from './ops.js'
 import type { RemoteApi } from './types.js'
 
-/** The pane's deps: the settings write/read face and the plugin translator. */
 export interface ConfigPaneProps {
   readonly api: RemoteApi
   readonly t: (key: string, params?: Record<string, unknown>) => string
   readonly onClose: () => void
 }
 
-/** The timeout steps, in minutes: the five the pane offers. */
 const TIMEOUT_MINUTES: readonly number[] = [5, 10, 15, 30, 60]
 
 /**
- * The timeout menu, in milliseconds. A stored value outside the five steps
- * (say the older 2-minute default) keeps its own first entry, so the select
- * never shows a step the user did not pick.
+ * The timeout menu, in milliseconds. A stored value outside the five steps (say the older 2-minute
+ * default) keeps its own first entry, so the select never shows a step the user did not pick.
  */
 function timeoutOptions(storedMs: number): readonly number[] {
   const steps = TIMEOUT_MINUTES.map(minutes => minutes * 60_000)
   return steps.includes(storedMs) ? steps : [storedMs, ...steps]
 }
 
-/** The 「生图」 card. */
 export function ImageGenCard(props: { api: RemoteApi; t: (key: string, params?: Record<string, unknown>) => string }): ReactNode {
   const { api, t } = props
   // A warmed cache (the Models page prefetches on mount) paints on the first
@@ -112,7 +97,6 @@ export function ImageGenCard(props: { api: RemoteApi; t: (key: string, params?: 
     return () => { alive = false }
   }, [api])
 
-  /** 每个已接受的补丁依次提交；整批完成后再读取，关闭面板不丢弃已排队操作。 */
   const save = useCallback((patch: Parameters<typeof saveImageConfig>[0], busy?: string): void => {
     viewRequest.current += 1
     if (pendingWrites.current === 0) {
@@ -141,26 +125,15 @@ export function ImageGenCard(props: { api: RemoteApi; t: (key: string, params?: 
     writeTail.current = writeTail.current.then(apply, apply)
   }, [reload])
 
-  /** The default-model select: one save, then the options render from the answer. */
   const setDefault = useCallback((id: string): void => {
     if (id.length === 0) return
     save({ defaultModel: id }, 'default')
   }, [save])
 
-  /**
-   * The service switch. Off unregisters the tool and refuses every generation
-   * entry on the host. The stored preferences stay editable, and the model
-   * options come from the current settings when the pane reads again.
-   */
   const setEnabled = useCallback((enabled: boolean): void => {
     save({ enabled }, 'enabled')
   }, [save])
 
-  /**
-   * The per-request timeout. Stored in milliseconds; edited as one of five
-   * minute steps (5/10/15/30/60), the range the host clamps to. Committed when
-   * the pick changes — a half-typed value can no longer become a setting.
-   */
   const commitTimeout = useCallback((raw: string): void => {
     if (view === undefined) return
     const ms = Number(raw)
@@ -311,9 +284,9 @@ export function ImageGenCard(props: { api: RemoteApi; t: (key: string, params?: 
 }
 
 /**
- * The 「失败详情」 card: the switch that decides whether a failed turn grows the
- * 「查看详情」 seat. Default ON — the seat only ever ADDS information, so the
- * off state is the exception, and the folded body says what it adds.
+ * The 「失败详情」 card: the switch that decides whether a failed turn grows the 「查看详情」 seat. Default ON
+ * — the seat only ever ADDS information, so the off state is the exception, and the folded body
+ * says what it adds.
  */
 export function ErrorDetailCard(props: { t: (key: string, params?: Record<string, unknown>) => string }): ReactNode {
   const { t } = props
@@ -362,9 +335,6 @@ export function ErrorDetailCard(props: { t: (key: string, params?: Record<string
   )
 }
 
-/**
- * The floating pane. Exported for tests: render it inside a chosen container.
- */
 export function ConfigPane(props: ConfigPaneProps): ReactNode {
   const { t, onClose } = props
   const paneRef = useRef<HTMLDivElement | null>(null)
@@ -403,15 +373,10 @@ export function ConfigPane(props: ConfigPaneProps): ReactNode {
   )
 }
 
-/** The pane's mount face: a disposer that closes and unmounts. */
 export interface ConfigPaneMount {
   close(): void
 }
 
-/**
- * Mount the pane at body level (the same shape the other floating seats use).
- * @returns a disposer; the pane also disposes itself on Esc/backdrop/✕.
- */
 export function mountConfigPane(deps: { api: RemoteApi; t: (key: string, params?: Record<string, unknown>) => string }): ConfigPaneMount {
   const host = document.createElement('div')
   host.className = 'bre-config-pane-host'

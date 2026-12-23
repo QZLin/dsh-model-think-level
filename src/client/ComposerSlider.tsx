@@ -1,25 +1,15 @@
 /**
- * The replicated composer popover body: the model switcher and the reasoning
- * level, both driven from the official model directory.
- *
- * Presentation follows the plugin's UI redesign: one quiet head naming the
- * current model and its level, the provider column and the models of the
- * selection beside it ALWAYS visible (no drill-in row), a resident search box
- * above the columns, and the reasoning level switched IN PLACE as a segmented
- * footer — no second-level panel anywhere, so the body's height never changes
- * after the mount and the commit paths carry no re-measure dance.
- *
- * Load-bearing invariants that must survive any edit:
- *   - the body is mounted INSIDE the official model menu, and the shell closes
- *     that menu on any blur that leaves the card, so every commit hands focus to
- *     the menu BEFORE the busy state disables the control that was clicked
- *     (issue #13's snap-shut);
- *   - the levels always come from the model the directory currently reports,
- *     never from a cached label, so a model switch re-reads the ladder;
- *   - picking a model must NOT close the popover: the level footer is still
- *     there to be picked next.
- *
- * @module dsh-model-think-level/client/ComposerSlider
+ * Presentation follows the plugin's UI redesign: one quiet head naming the current model and its
+ * level, the provider column and the models of the selection beside it ALWAYS visible (no drill-in
+ * row), a resident search box above the columns, and the reasoning level switched IN PLACE as a
+ * segmented footer — no second-level panel anywhere, so the body's height never changes after the
+ * mount and the commit paths carry no re-measure dance. Load-bearing invariants that must survive
+ * any edit: - the body is mounted INSIDE the official model menu, and the shell closes that menu
+ * on any blur that leaves the card, so every commit hands focus to the menu BEFORE the busy state
+ * disables the control that was clicked (issue #13's snap-shut); - the levels always come from the
+ * model the directory currently reports, never from a cached label, so a model switch re-reads the
+ * ladder; - picking a model must NOT close the popover: the level footer is still there to be
+ * picked next.
  */
 import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -56,17 +46,13 @@ import type {
 } from './types.js'
 
 /**
- * How long a pick may hold the menu's commit lock before it is released.
- *
- * A pick is one host round trip (a model switch, or a level switch). Ten
- * seconds covers a slow settings write and a cold host, and still bounds the
- * damage of a round trip that never answers: the lock must not outlive the
- * click that took it, because a held lock turns every further click into a
- * silent no-op.
+ * A pick is one host round trip (a model switch, or a level switch). Ten seconds covers a slow
+ * settings write and a cold host, and still bounds the damage of a round trip that never answers:
+ * the lock must not outlive the click that took it, because a held lock turns every further click
+ * into a silent no-op.
  */
 const COMMIT_WATCHDOG_MS = 10_000
 
-/** The model's declared effort levels, when there are at least two to choose from. */
 export function sliderLevels(state: ModelDirectoryStateLike): readonly EffortLevelLike[] {
   if (state.current === null) return []
   const group = state.groups.find(candidate => candidate.id === state.current?.provider)
@@ -75,15 +61,10 @@ export function sliderLevels(state: ModelDirectoryStateLike): readonly EffortLev
   return efforts !== undefined && efforts.length >= 2 ? efforts : []
 }
 
-/** The current model of a directory snapshot. */
 export function currentModelOf(state: ModelDirectoryStateLike): DirectoryCurrentLike | null {
   return state.current
 }
 
-/**
- * Level index the body should report as current: the session's current effort
- * when the model still offers it, else the adapter default, else the middle.
- */
 export function effectiveEffortIndex(
   levels: readonly EffortLevelLike[],
   state: ModelDirectoryStateLike,
@@ -99,59 +80,44 @@ export function effectiveEffortIndex(
   return Math.floor((levels.length - 1) / 2)
 }
 
-/** The plugin's bound translator (the props face, named for reuse below). */
 type Translator = (key: string, params?: Record<string, string | number>) => string
 
-/** Props of {@link ComposerSlider}. */
 export interface ComposerSliderProps {
-  /** The session's shared model directory (load + select ride the official seam). */
   directory: ModelDirectoryLike
-  /** Saved provider/model inputs; the host catalog may omit modalities. */
   configuredInputs?: ConfiguredInputs
-  /** Localized copy (the plugin's bound translator). */
   t: Translator
 }
 
-/** A model row of one provider group, as the directory exposes it. */
 interface ModelChoiceLike {
   id: string
   name?: string
-  /** The declared effort ladder; present when the model reasons at all. */
   reasoning?: { efforts?: readonly unknown[]; defaultEffort?: string }
-  /** Declared request modalities in core vocabulary (`image` = vision). */
   input?: readonly string[]
 }
 
-/** The models of one provider group (the SDK type leaves the element open).
- * An absent group contributes nothing, so the lookup callers can skip their
- * own `as`-casts. */
 function modelsOf(group: DirectoryGroupLike | undefined): readonly ModelChoiceLike[] {
   return ((group?.models ?? []) as unknown as readonly ModelChoiceLike[])
 }
 
-/** Provider label: the SDK face names it differently across kernel lines. */
 export function providerLabelOf(group: DirectoryGroupLike): string {
   const named = group as unknown as { name?: string; label?: string; title?: string }
   return named.name ?? named.label ?? named.title ?? group.id
 }
 
 /**
- * A truncated span carries its full text in a custom tooltip instead of the
- * native `title` bubble, which the page cannot style and which reads harsh
- * next to the menu.
+ * A truncated span carries its full text in a custom tooltip instead of the native `title` bubble,
+ * which the page cannot style and which reads harsh next to the menu.
  */
 interface TruncatedTipState {
-  /** The element that is truncating its text. */
   target: HTMLElement
-  /** The full text to show. */
   text: string
 }
 
 /**
- * Whether the anchor can still host a bubble. A row that was unmounted, hidden
- * or collapsed reports an all-zero rect, and the viewport clamp would then pin
- * the bubble to the top-left corner of the window — the stray bar users see.
- * The bubble must therefore never be drawn for an anchor that fails this.
+ * Whether the anchor can still host a bubble. A row that was unmounted, hidden or collapsed
+ * reports an all-zero rect, and the viewport clamp would then pin the bubble to the top-left
+ * corner of the window — the stray bar users see. The bubble must therefore never be drawn for an
+ * anchor that fails this.
  */
 function tipAnchorUsable(target: HTMLElement): boolean {
   if (typeof document === 'undefined' || !target.isConnected) return false
@@ -162,21 +128,17 @@ function tipAnchorUsable(target: HTMLElement): boolean {
 }
 
 /**
- * The tip is only for spans that ACTUALLY truncate: the check is
- * `scrollWidth > clientWidth` on enter, so a short provider or model name never
- * pops a bubble. Positioning happens at show time, under the span, aligned to
- * its right edge — the truncated end — and clamped to the viewport.
- *
- * The bubble is owned by this hook, not by the row: the row can vanish while
- * the pointer still sits on it (menu closed by a click elsewhere, provider
- * switched, list re-rendered), and then the row's own `mouseleave` never fires.
- * So the state is also dropped by every gesture that can close the menu, by a
- * document watcher for anchors that disappear without a gesture, and by the
- * unmount itself.
+ * The tip is only for spans that ACTUALLY truncate: the check is `scrollWidth > clientWidth` on
+ * enter, so a short provider or model name never pops a bubble. Positioning happens at show time,
+ * under the span, aligned to its right edge — the truncated end — and clamped to the viewport. The
+ * bubble is owned by this hook, not by the row: the row can vanish while the pointer still sits on
+ * it (menu closed by a click elsewhere, provider switched, list re-rendered), and then the row's
+ * own `mouseleave` never fires. So the state is also dropped by every gesture that can close the
+ * menu, by a document watcher for anchors that disappear without a gesture, and by the unmount
+ * itself.
  */
 function useTruncatedTip(): {
   tip: TruncatedTipState | null
-  /** onMouseEnter handler for a possibly-truncating span. */
   onEnter: (event: { currentTarget: HTMLElement }, text: string) => void
   onLeave: () => void
 } {
@@ -240,11 +202,8 @@ function useTruncatedTip(): {
   return { tip, onEnter, onLeave }
 }
 
-/** The mouse-enter face the DOM hands a React handler (the only field we read). */
 type EnterEvent = { currentTarget: HTMLElement }
 
-/** The pointer gestures the footer's slider listens for (jsdom dispatches bare
- *  MouseEvents under these types, so only what the handlers read is named). */
 type PointerEventLike = {
   currentTarget: HTMLElement & {
     setPointerCapture?: (pointerId: number) => void
@@ -256,16 +215,8 @@ type PointerEventLike = {
   preventDefault: () => void
 }
 
-/** The keys the slider answers; same shape discipline as {@link PointerEventLike}. */
 type KeyboardEventLike = { key: string; preventDefault: () => void }
 
-/**
- * Render the tip bubble on <body> (fixed positioning escapes the menu's
- * overflow clip and stacking context), under the truncated span and aligned to
- * its right edge — the end the ellipsis sits at — clamped into the viewport.
- * The span keeps its label as an aria-label so screen readers still get the
- * full name without a hover.
- */
 function TruncatedTip({ state }: { state: TruncatedTipState }): ReactNode {
   if (typeof document === 'undefined') return null
   const target = state.target
@@ -293,13 +244,8 @@ function TruncatedTip({ state }: { state: TruncatedTipState }): ReactNode {
   )
 }
 
-/**
- * The knowledge lookup scans boundary regexes, so cache fallback answers by
- * both lookup inputs. Relays can share an id but use different display names.
- */
 const VISION_CACHE = new Map<string, boolean>()
 
-/** Saved settings win over a directory declaration, then knowledge/name guesses. */
 function supportsVision(model: ModelChoiceLike, configuredInput?: readonly string[]): boolean {
   const declared = configuredInput ?? model.input
   if (Array.isArray(declared) && declared.length > 0) return declared.includes('image')
@@ -315,10 +261,9 @@ function supportsVision(model: ModelChoiceLike, configuredInput?: readonly strin
 }
 
 /**
- * Whether the model is declared an IMAGE GENERATOR (生图). Only the stored
- * marker decides, never a name guess: the switcher badges exactly the rows the
- * Models page marked, and a guess would badge a chat model the user cannot
- * un-badge from the menu itself.
+ * Whether the model is declared an IMAGE GENERATOR (生图). Only the stored marker decides, never a
+ * name guess: the switcher badges exactly the rows the Models page marked, and a guess would badge
+ * a chat model the user cannot un-badge from the menu itself.
  */
 function isImageGen(choice: ModelChoiceLike, facts: ModelFacts | undefined): boolean {
   if (facts?.imageGen === true) return true
@@ -326,7 +271,6 @@ function isImageGen(choice: ModelChoiceLike, facts: ModelFacts | undefined): boo
   return declared === true
 }
 
-/** Whether the model reasons at all (any declared effort level). */
 function supportsThinking(model: ModelChoiceLike): boolean {
   const efforts = model.reasoning?.efforts
   return Array.isArray(efforts) && efforts.length > 0
@@ -375,12 +319,6 @@ function thinkingIcon(label: string): ReactNode {
   )
 }
 
-/**
- * The image-generation badge: a picture frame with a sparkle (the same glyph
- * the Models page's 生图 pill draws), so a generator row is told apart from a
- * chat row at a glance. Generation models are offered like any other row —
- * hiding them kept them out of reach from the composer entirely.
- */
 function imageGenIcon(label: string): ReactNode {
   return createElement(
     'svg',
@@ -407,24 +345,14 @@ function imageGenIcon(label: string): ReactNode {
   )
 }
 
-/** The gradient's anchor hues, cool to hot: the ladder's own intensity scale,
- *  so a stop's colour IS its position on this ramp (进度条渐变色，不同的等级
- *  不同的颜色). */
 const EFFORT_RAMP = ['#22c55e', '#a3e635', '#eab308', '#f97316', '#ef4444']
 
-/** The anchors parsed to RGB once; the per-render work is a channel lerp. */
 const EFFORT_RAMP_RGB = EFFORT_RAMP.map(hex => [
   parseInt(hex.slice(1, 3), 16),
   parseInt(hex.slice(3, 5), 16),
   parseInt(hex.slice(5, 7), 16),
 ] as const)
 
-/**
- * The ramp colour at `t` in 0..1 — the hue a ladder stop at that fraction of
- * the track wears. Every stop of every ladder length lands on the same
- * continuous cool→hot scale, so the colour alone reads as the effort's
- * intensity whatever the ladder spells its levels.
- */
 export function effortRampColor(t: number): string {
   const at = Math.min(1, Math.max(0, t)) * (EFFORT_RAMP_RGB.length - 1)
   const index = Math.min(EFFORT_RAMP_RGB.length - 2, Math.floor(at))
@@ -435,12 +363,6 @@ export function effortRampColor(t: number): string {
   return `rgb(${channel(from[0], to[0])}, ${channel(from[1], to[1])}, ${channel(from[2], to[2])})`
 }
 
-/**
- * The capability badges of one model, or null when it declares none: the eye
- * for image input, the sparkle for a declared ladder, the frame-with-sparkle
- * for a 生图 generator. Exported for the order regression (视觉 → 思考 → 生图)
- * the image-generation design pins.
- */
 export function modelTags(
   model: ModelChoiceLike,
   t: Translator,
@@ -473,7 +395,6 @@ export function modelTags(
   return createElement('span', { className: 'bre-option-tags' }, ...badges)
 }
 
-/** The context-window tag of one model (`128K`, `1M`), or null when undeclared. */
 function modelCapacity(contextWindow: number | undefined, t: Translator): ReactNode {
   const text = capacityShort(contextWindow)
   if (text === '') return null
@@ -484,18 +405,12 @@ function modelCapacity(contextWindow: number | undefined, t: Translator): ReactN
   )
 }
 
-/** The official directory selection input this body speaks. */
 interface SelectInput {
   provider: string
   model: string
   reasoningEffort?: string
 }
 
-/**
- * Render the model switcher and the reasoning-level footer. Both values come
- * from the store; the commit travels through {@link ModelDirectoryLike.select}
- * (optimistic, rolled back on refusal).
- */
 export function ComposerSlider(props: ComposerSliderProps): ReactNode {
   const { directory, t, configuredInputs } = props
   const state = useSyncExternalStore(
@@ -538,16 +453,12 @@ export function ComposerSlider(props: ComposerSliderProps): ReactNode {
   ) => Promise<Parameters<typeof selectRefusalMessage>[0]>
 
   /**
-   * Release the commit lock if a pick's round trip never settles.
-   *
-   * The lock exists to stop a second pick landing on top of the first, and it is
-   * normally released by the same promise that took it. A round trip that never
-   * answers — a hung host call, a dropped RPC — would keep the whole menu
-   * read-only for the rest of the session: rows stay `disabled`, so every click
-   * is silently swallowed with no error line to explain it. The watchdog frees
-   * the lock and says so; the request itself stays the host's to finish, and a
-   * late settle is still reflected by the store.
-   * @returns the timer handle to clear once the round trip settles.
+   * Release the commit lock if a pick's round trip never settles. The lock exists to stop a second
+   * pick landing on top of the first, and it is normally released by the same promise that took
+   * it. A round trip that never answers — a hung host call, a dropped RPC — would keep the whole
+   * menu read-only for the rest of the session: rows stay `disabled`, so every click is silently
+   * swallowed with no error line to explain it. The watchdog frees the lock and says so; the
+   * request itself stays the host's to finish, and a late settle is still reflected by the store.
    */
   const armCommitWatchdog = useCallback((): ReturnType<typeof setTimeout> => setTimeout(() => {
     if (!committingRef.current) return
@@ -665,12 +576,6 @@ export function ComposerSlider(props: ComposerSliderProps): ReactNode {
   // What an EMPTY column says; a search keeps its own no-match copy.
   const emptyCopy = t('sliderNoCurrent')
 
-  /**
-   * Hand focus to the menu before a control this body owns is disabled or
-   * unmounted. A focused disabled node drops focus onto <body>, and the shell
-   * reads that as "focus left the seat" and closes the menu instantly — the
-   * flash-out every commit shipped with (issue #13).
-   */
   const focusMenu = useCallback((): void => {
     // The popover's role follows the pane upstream shows (`group` while the
     // model list is open, `menu` everywhere else) — see model-menu.ts. Match
@@ -682,7 +587,6 @@ export function ComposerSlider(props: ComposerSliderProps): ReactNode {
     menu.focus({ preventScroll: true })
   }, [])
 
-  /** Pick a model. Deliberately leaves the popover open. */
   const chooseModel = useCallback(async (provider: string, id: string): Promise<void> => {
     if (committingRef.current) return
     const now = directory.store.getSnapshot().current
@@ -709,7 +613,6 @@ export function ComposerSlider(props: ComposerSliderProps): ReactNode {
     }
   }, [armCommitWatchdog, directory, focusMenu, searching, select])
 
-  /** Pick a reasoning level. Leaves the popover open. */
   const chooseEffort = useCallback(async (next: string): Promise<void> => {
     if (committingRef.current) return
     // The footer's displayed level can be a PREDICTION rather than a
@@ -785,7 +688,6 @@ export function ComposerSlider(props: ComposerSliderProps): ReactNode {
   const shownStop = dragStop ?? effortIndex
   const effortPct = (dragRatio ?? (levels.length > 1 ? shownStop / (levels.length - 1) : 0)) * 100
 
-  /** Where along the track a client X sits, as a fraction of its width. */
   const ratioFromX = (clientX: number): number => {
     const track = effortTrackRef.current
     if (track === null) return 0
@@ -794,11 +696,9 @@ export function ComposerSlider(props: ComposerSliderProps): ReactNode {
     return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
   }
 
-  /** The stop a fraction of the track lands on. */
   const stopOfRatio = (ratio: number): number =>
     levels.length > 1 ? Math.round(ratio * (levels.length - 1)) : 0
 
-  /** Paint one preview frame without a React render: the two nodes move. */
   const paintPreview = (ratio: number): void => {
     dragRatioRef.current = ratio
     const pct = ratio * 100
@@ -829,7 +729,6 @@ export function ComposerSlider(props: ComposerSliderProps): ReactNode {
     }
   }
 
-  /** Drop the preview and let the settled level take the thumb back. */
   const clearPreview = (): void => {
     dragStopRef.current = null
     dragRatioRef.current = null
@@ -889,7 +788,6 @@ export function ComposerSlider(props: ComposerSliderProps): ReactNode {
     if (next !== undefined) void chooseEffort(next.id)
   }
 
-  /** The truncated-name tooltip wiring, shared by the head and the columns. */
   const { tip, onEnter, onLeave } = useTruncatedTip()
 
   // The head: the label, the current model and its provider pushed right. The

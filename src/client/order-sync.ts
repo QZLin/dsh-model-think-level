@@ -1,27 +1,14 @@
 /**
- * The order document's sync: the browser half's provider/model orderings
- * mirrored into the host's `ui-order.json` (ORDER_PATH).
- *
- * localStorage — the live stores' medium (provider-order.ts / model-order.ts)
- * — is per-install and does not travel; the file does. The sync is a two-way
- * last-writer-wins fold, arbitrated by the `savedAt` stamp each side carries:
- *
- *   - Every local ORDER CHANGE is stamped into localStorage immediately (not
- *     when the push lands), so a page closed inside the debounce window still
- *     reads as the newer side at the next boot and pushes what it holds.
- *   - Boot pulls the file: a file newer than the local stamp is ADOPTED into
- *     the stores (and with them into localStorage, so the page and the
- *     composer follow without a reload); an older or absent file is
- *     overwritten by the local state — the seed after an upgrade, and the
- *     repair when a previous push never landed.
- *   - Every change is pushed, debounced, so a drag burst lands as one write;
- *     an adoption schedules nothing (the content already matches).
- *
- * The file holds no secrets — provider routes and model ids only — which is
- * what makes it safe to point a sync tool at. Every fetch failure is silent:
- * the local stores keep working, and the next boot reconciles.
- *
- * @module dsh-model-think-level/client/order-sync
+ * localStorage — the live stores' medium (provider-order.ts / model-order.ts) — is per-install and
+ * does not travel; the file does. The sync is a two-way last-writer-wins fold, arbitrated by the
+ * `savedAt` stamp each side carries: - Every local ORDER CHANGE is stamped into localStorage
+ * immediately (not when the push lands), so a page closed inside the debounce window still reads
+ * as the newer side at the next boot and pushes what it holds. - Boot pulls the file: a file newer
+ * than the local stamp is ADOPTED into the stores (and with them into localStorage, so the page
+ * and the composer follow without a reload); an older or absent file is overwritten by the local
+ * state — the seed after an upgrade, and the repair when a previous push never landed. - Every
+ * change is pushed, debounced, so a drag burst lands as one write; an adoption schedules nothing
+ * (the content already matches).
  */
 
 import { ORDER_PATH } from '../constants.js'
@@ -29,40 +16,25 @@ import { providerOrder, setProviderOrder, subscribeProviderOrder } from './provi
 import { adoptModelOrders, modelOrders, subscribeModelOrders } from './model-order.js'
 import { adoptDisabledProviders, disabledProviders, subscribeDisabledProviders } from './provider-enabled.js'
 
-/** localStorage key of the last local order change (epoch ms; 0 = unstamped). */
 export const ORDER_SAVED_AT_KEY = 'dsh-model-think-level.order-saved-at'
 
-/**
- * Floor between a drag and its push. Long enough to fold a keyboard nudge
- * burst into one write, short enough that closing the page right after a drag
- * usually still lands (and `flushOrderSync` covers the rest).
- */
 export const ORDER_PUSH_DEBOUNCE_MS = 400
 
-/**
- * How often a visible page asks the host for the document again. The file is
- * written by whichever machine synced last, so a page that only pulled at boot
- * would keep showing the old order (and the old switches) until a reload. One
- * GET a minute per open tab is cheap; `focus`/`visibilitychange` pull sooner.
- */
 export const ORDER_POLL_MS = 60_000
 
-/** The wire shape of the order document (declared here; the host parses its own). */
 export interface OrderDocumentView {
   savedAt: number
   providerOrder: readonly string[]
   modelOrder: Readonly<Record<string, readonly string[]>>
   /**
-   * The disabled set the document carries, or `undefined` when it names none —
-   * which is not the same as naming an empty one: an explicit empty array is a
-   * real "everything is on" a newer file can hold over a local disabled row,
-   * while an absent field is an old writer that never knew the field, and must
-   * not clear what this machine has.
+   * The disabled set the document carries, or `undefined` when it names none — which is not the
+   * same as naming an empty one: an explicit empty array is a real "everything is on" a newer file
+   * can hold over a local disabled row, while an absent field is an old writer that never knew the
+   * field, and must not clear what this machine has.
    */
   providersDisabled: readonly string[] | undefined
 }
 
-/** An id sequence, cleaned and de-duplicated keeping the first occurrence. */
 function sanitizeIds(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   const seen = new Set<string>()
@@ -77,7 +49,6 @@ function sanitizeIds(value: unknown): string[] {
   return kept
 }
 
-/** Every provider's sequence, dropping empty providers and empty sequences. */
 function sanitizeMap(value: unknown): Record<string, readonly string[]> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
   const map: Record<string, readonly string[]> = {}
@@ -89,7 +60,6 @@ function sanitizeMap(value: unknown): Record<string, readonly string[]> {
   return map
 }
 
-/** The GET body's `data`, cleaned; undefined when it names no document. */
 function sanitizeDocument(raw: unknown): OrderDocumentView | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
   const record = raw as Record<string, unknown>
@@ -101,7 +71,6 @@ function sanitizeDocument(raw: unknown): OrderDocumentView | undefined {
   }
 }
 
-/** Whether a document names any ordering at all. */
 function hasContent(document: OrderDocumentView): boolean {
   return document.providerOrder.length > 0
     || Object.keys(document.modelOrder).length > 0
@@ -127,7 +96,6 @@ function writeStamp(at: number): void {
   }
 }
 
-/** The order content only — the stamp moves per push, so it is not part of the identity. */
 function contentKey(): string {
   return JSON.stringify({ providerOrder: providerOrder(), modelOrder: modelOrders(), providersDisabled: disabledProviders() })
 }
@@ -135,22 +103,19 @@ function contentKey(): string {
 let lastSynced: string | undefined
 let pushTimer: ReturnType<typeof setTimeout> | undefined
 const pushes = new Set<Promise<boolean>>()
-/** The periodic pull and the focus listener, while a sync is running. */
 let pollTimer: ReturnType<typeof setInterval> | undefined
 let stopListening: (() => void) | undefined
 let disposed = false
-/** True while the stores are being written FROM the file: a change we made, not one to push. */
 let adopting = false
 /** True while a reconcile's GET is in flight: a poll and a focus event must not ask twice. */
 let reconciliation: Promise<void> | undefined
 /**
- * Bumped on every start and on dispose. A push's answer (or a reconcile's)
- * belongs to the generation that asked; a page that was torn down and rebuilt
- * must not fold a late answer from its predecessor into the new stores.
+ * Bumped on every start and on dispose. A push's answer (or a reconcile's) belongs to the
+ * generation that asked; a page that was torn down and rebuilt must not fold a late answer from
+ * its predecessor into the new stores.
  */
 let generation = 0
 
-/** A stamp strictly newer than the stored one, so a push always beats what it replaces. */
 function nextStamp(): number {
   const at = Math.max(Date.now(), readStamp() + 1)
   writeStamp(at)
@@ -220,11 +185,6 @@ function schedulePush(delayMs: number): void {
   pushTimer = setTimeout(pushNow, delayMs)
 }
 
-/**
- * Push any pending change immediately — the pagehide flush. A drag landing
- * inside the debounce window would otherwise stay local until the next boot.
- * The pending timer is cancelled with it: one change, one push.
- */
 export function flushOrderSync(): void {
   if (pushTimer !== undefined) {
     clearTimeout(pushTimer)
@@ -247,14 +207,12 @@ export async function settleOrderSync(): Promise<void> {
   }
 }
 
-/** One local change: stamp it now, push it soon. */
 function onChange(): void {
   if (disposed || adopting) return
   nextStamp()
   schedulePush(ORDER_PUSH_DEBOUNCE_MS)
 }
 
-/** Fold a newer file into the stores. The stores' own notifications follow. */
 function adopt(document: OrderDocumentView): void {
   adopting = true
   try {
@@ -271,11 +229,6 @@ function adopt(document: OrderDocumentView): void {
   lastSynced = contentKey()
 }
 
-/**
- * Boot pass (and every later pull): fetch the file and arbitrate. Resolves once
- * the decision has been acted on (adoption is synchronous; a push is
- * fire-and-forget).
- */
 export function reconcileOrderSync(): Promise<void> {
   if (disposed) return Promise.resolve()
   if (reconciliation !== undefined) return reconciliation
@@ -324,20 +277,12 @@ async function reconcile(): Promise<void> {
   if (contentKey() !== fileContent) schedulePush(0)
 }
 
-/** Ask the host again, unless the page is hidden (a background tab has no reader). */
 function poll(): void {
   if (disposed) return
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
   void reconcileOrderSync()
 }
 
-/**
- * Start the sync: the boot pass, the change subscription, and the pulls that
- * make another machine's write show up without a reload — a visible page on a
- * timer, plus `focus`/`visibilitychange` for the moment someone comes back to
- * the tab. Returns the disposer; a disposed sync stops pushing, stops pulling
- * and ignores answers already in flight.
- */
 export function startOrderSync(): () => void {
   disposed = false
   generation += 1

@@ -1,20 +1,12 @@
 /**
- * The thinking-effort + input-modality editor injected into the official
- * Models page's model rows. Rendered with ReactDOM.createRoot into a DOM
- * container the injector creates, it needs no harness services of its own:
- * everything arrives through a plain props face, so it stays testable in
- * isolation. The draft/intent rules live in the client/effort module.
- *
- * The shape is the design board's: one head line (the switch and the
- * "declared N · default X" state) over a sunk
- * panel with no outline of its own. Inside it, each decision is a section — a
- * label row with its trailing action, the hint on its own line, and the control
- * group under both: the level ladder as 28px chips, the armed levels' wire
- * spellings folded behind a link into their own white sheet, then the default
- * pick and the input modality side by side, then the two capacity fields. A
- * hairline separates the declaration from the numbers. The only action is
- * 放弃修改: the edits land with the official card's own Save, so this panel
- * never grows a second commit button.
+ * The shape is the design board's: one head line (the switch and the "declared N · default X"
+ * state) over a sunk panel with no outline of its own. Inside it, each decision is a section — a
+ * label row with its trailing action, the hint on its own line, and the control group under both:
+ * the level ladder as 28px chips, the armed levels' wire spellings folded behind a link into their
+ * own white sheet, then the default pick and the input modality side by side, then the two
+ * capacity fields. A hairline separates the declaration from the numbers. The only action is 放弃修改:
+ * the edits land with the official card's own Save, so this panel never grows a second commit
+ * button.
  */
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -40,21 +32,18 @@ import { listenAutoEffort, queueAutoEffort } from './auto-effort.js'
 import { capacityText, parseCapacity } from './capacity.js'
 import type { EffortEditorApi, EffortWriteIntent, PendingWrite, PendingWriteParts } from './types.js'
 
-/** The glyphs this editor draws, on the 16px grid the injected controls use. */
 const TEXT_PATHS: readonly string[] = ['M3.4 4.2h9.2', 'M8 4.2v8.2', 'M5.9 12.4h4.2']
 const IMAGE_PATHS: readonly string[] = [
   'M4.4 3.4h7.2a1.9 1.9 0 0 1 1.9 1.9v5.4a1.9 1.9 0 0 1-1.9 1.9H4.4a1.9 1.9 0 0 1-1.9-1.9V5.3a1.9 1.9 0 0 1 1.9-1.9Z',
   'M6.2 7.2a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8Z',
   'M2.9 11.2 6.1 8.4l2.1 1.9 1.8-1.5 2.7 2.4',
 ]
-/** 生图: a picture frame with a sparkle — generation, not reception. */
 const IMAGE_GEN_PATHS: readonly string[] = [
   'M9.4 12.7H3.6a1.7 1.7 0 0 1-1.7-1.7V5.1a1.7 1.7 0 0 1 1.7-1.7h4.2',
   'M2.6 10.6 5.3 8.5l1.8 1.5 1.6-1.3 2.3 2',
   'M12.4 2.2l.75 2.05L15.2 5l-2.05.75L12.4 7.8l-.75-2.05L9.6 5l2.05-.75Z',
 ]
 const WARN_PATHS: readonly string[] = ['M8 3.2 13.6 12.8H2.4L8 3.2Z', 'M8 6.9v2.5', 'M8 11.3h.01']
-/** The sparkle on 自动适配, and the chevrons on the wire block's disclosure. */
 const SPARK_PATHS: readonly string[] = [
   'M8 2.6 9.1 6.4 12.9 7.5 9.1 8.6 8 12.4 6.9 8.6 3.1 7.5 6.9 6.4Z',
   'M12.3 2.4v1.9M11.35 3.35h1.9',
@@ -62,7 +51,6 @@ const SPARK_PATHS: readonly string[] = [
 const CHEV_DOWN_PATHS: readonly string[] = ['M4.5 6.5 8 10 11.5 6.5']
 const CHEV_RIGHT_PATHS: readonly string[] = ['M6.5 4.5 10 8 6.5 11.5']
 
-/** One 12px stroke glyph, beside a modality pill's name or a warning note. */
 function Glyph({ paths }: { paths: readonly string[] }): ReactNode {
   return (
     <svg
@@ -84,90 +72,56 @@ function Glyph({ paths }: { paths: readonly string[] }): ReactNode {
   )
 }
 
-/** One model row's data the editor needs. */
 export interface EffortModel {
-  /** Model id (the settings key). */
   id: string
-  /** Display name, when one is set. */
   name?: string
-  /** The model's current reasoningEfforts declaration. */
   efforts?: false | ReasoningEfforts
 }
 
-/** Props of {@link EffortEditor}. */
 export interface EffortEditorProps {
-  /** Route key. */
   route: string
   /**
-   * Route display name. Part of the mount contract but never rendered here:
-   * this editor lives inside ONE model row, whose provider card already
-   * carries the name, so the component does not even destructure it. The
-   * injector keeps it in the prop set and its sameProps diff compares it, which
-   * is what catches a provider rename under an already-mounted editor.
+   * Route display name. Part of the mount contract but never rendered here: this editor lives
+   * inside ONE model row, whose provider card already carries the name, so the component does not
+   * even destructure it. The injector keeps it in the prop set and its sameProps diff compares it,
+   * which is what catches a provider rename under an already-mounted editor.
    */
   routeDisplayName: string
-  /** Route wire protocol, when configured. */
   routeApi?: string
-  /** Route endpoint, when configured. */
   routeBaseURL?: string
-  /** Model id. */
   modelId: string
-  /** Model display name, when one is set. */
   modelName?: string
-  /** The model's current reasoningEfforts declaration. */
   efforts?: false | ReasoningEfforts
   /** A deliberate unset is also a configured decision bulk adapt must preserve. */
   effortsUnset?: boolean
-  /** The model's current input-modality declaration. */
   input?: InputModalities
-  /** Whether the model is declared an image generator (生图). */
   imageGen?: boolean
-  /** The model's stored compat block (passthrough; suggestions merge over it). */
   compat?: CompatSuggestion
-  /** The model's stored per-model default-effort pick, when one is set. */
   defaultEffort?: string
-  /** Model row index (for aria labels). */
   index: number
   /**
-   * The model row is not saved yet (a create card's draft route, or a new
-   * model row on a saved route). Apply then stages the declaration instead
-   * of writing settings; the injector applies staged declarations
-   * automatically once the row is saved.
+   * The model row is not saved yet (a create card's draft route, or a new model row on a saved
+   * route). Apply then stages the declaration instead of writing settings; the injector applies
+   * staged declarations automatically once the row is saved.
    */
   staged?: boolean
-  /**
-   * Whether the official Models page owns input types for this row. The
-   * injector now hides that official control and always shows this card's
-   * modality section, so the prop is kept only to document the old kernel
-   * split and is no longer read.
-   */
   officialInputTypes?: boolean
-  /** The write seam (settings.mutate plus the suggestion engine). */
   api: EffortEditorApi
-  /** Read-only (settings document not writable). */
   readOnly: boolean
-  /** Localized copy. */
   t: (key: string, params?: Record<string, string | number>) => string
 }
 
-/**
- * Draft state of the modality part. The three pills are mutually exclusive
- * by construction: 生图 (`imageGen`) stands alone — an image generator is a
- * different kind of model, not a request-modality answer — while the 文本/图片
- * pair is the ordinary chat-input declaration (`declared`).
- */
 export interface DraftModality {
-  /** The 文本/图片 declaration is made (text always, image when `image`). */
   declared: boolean
-  /** The declared pair takes images. Meaningful only while `declared`. */
   image: boolean
-  /** The row is an image generator; text/image carry no answer beside it. */
   imageGen: boolean
 }
 
-/** Read the stored declaration into a draft. Empty mirrors undefined: the
- * resolved settings layer materializes absent arrays as [], and core reads
- * that as "no answer here" -- never as a phantom text-only declaration. */
+/**
+ * Read the stored declaration into a draft. Empty mirrors undefined: the resolved settings layer
+ * materializes absent arrays as [], and core reads that as "no answer here" -- never as a phantom
+ * text-only declaration.
+ */
 export function modalityFrom(input: InputModalities | undefined, imageGen?: boolean): DraftModality {
   if (imageGen === true) return { declared: false, image: false, imageGen: true }
   if (input === undefined || input.length === 0) return { declared: false, image: false, imageGen: false }
@@ -175,11 +129,10 @@ export function modalityFrom(input: InputModalities | undefined, imageGen?: bool
 }
 
 /**
- * The modality part of a write, from a draft. The parts are exact: a declared
- * pair also clears the image-generation marker, and marking the row an image
- * generator also unsets the chat-input declaration (its `null` — the durable
- * unset — which is what keeps host auto-fill from refilling text/image under a
- * model that cannot serve a chat turn). `undefined` members mean "touch
+ * The modality part of a write, from a draft. The parts are exact: a declared pair also clears the
+ * image-generation marker, and marking the row an image generator also unsets the chat-input
+ * declaration (its `null` — the durable unset — which is what keeps host auto-fill from refilling
+ * text/image under a model that cannot serve a chat turn). `undefined` members mean "touch
  * nothing", which {@link sameModality} is what decides.
  */
 export function buildModalityWrite(draft: DraftModality): { input?: InputModalities | null; imageGen?: boolean } {
@@ -189,9 +142,8 @@ export function buildModalityWrite(draft: DraftModality): { input?: InputModalit
 }
 
 /**
- * Semantic equality between a modality draft and the row's stored state: the
- * declaration AND the image-generation marker must both agree, or the draft is
- * an edit.
+ * Semantic equality between a modality draft and the row's stored state: the declaration AND the
+ * image-generation marker must both agree, or the draft is an edit.
  */
 export function sameModality(draft: DraftModality, stored: InputModalities | undefined, storedImageGen?: boolean): boolean {
   if (draft.imageGen !== (storedImageGen === true)) return false
@@ -202,16 +154,9 @@ export function sameModality(draft: DraftModality, stored: InputModalities | und
 }
 
 /**
- * The ladder part of a write, from a switch state and the draft it resolves to.
- *
- * `'keep'` when nothing is armed and nothing is stored: that is a no-op, NOT an
- * unset — an undefined there would stamp the durable unset marker onto a
- * never-declared model and silence host auto-fill.
- * @param nextThinking - the (pre-update) switch state the edit resolved to.
- * @param built - `buildIntent` of the draft the edit resolved to, which is the
- *   explicit `false` when the only armed level is 'off'.
- * @param initialEfforts - the row's stored declaration.
- * @returns the ladder intent to write.
+ * `'keep'` when nothing is armed and nothing is stored: that is a no-op, NOT an unset — an
+ * undefined there would stamp the durable unset marker onto a never-declared model and silence
+ * host auto-fill. explicit `false` when the only armed level is 'off'.
  */
 export function ladderIntent(
   nextThinking: boolean,
@@ -222,18 +167,6 @@ export function ladderIntent(
   return nextThinking && next === undefined && initialEfforts === undefined ? 'keep' : next
 }
 
-/**
- * Assemble one complete pending write from the parts a caller resolved: the
- * applied suggestion's compat block and the thinking-budget default an
- * openai-completions endpoint needs.
- *
- * The single implementation of that assembly: the row's own editor reports the
- * user's edits through it, and the injector's provider-wide adapt reports
- * collapsed rows through it, so the same suggestion always writes the same
- * bytes whichever path applied it.
- * @param parts - the resolved parts (see {@link PendingWriteParts}).
- * @returns the write to hand the injector's ledger.
- */
 export function pendingWriteOf(parts: PendingWriteParts): PendingWrite {
   // Only the applied suggestion writes compat bytes. A stored block the UI no
   // longer shows is not this write's to restate -- or to drop: the ledger
@@ -256,11 +189,6 @@ export function pendingWriteOf(parts: PendingWriteParts): PendingWrite {
   }
 }
 
-/**
- * Render one model's thinking-effort + input-modality editor: the level
- * checkboxes, the modality toggle, the auto-adapt action, and the
- * apply/reset actions that own both sections.
- */
 export function EffortEditor({ route, routeApi, routeBaseURL, modelId, modelName, efforts: initialEfforts, effortsUnset = false, input: initialInput, imageGen: initialImageGen, compat: initialCompat, defaultEffort: initialDefaultEffort, index, staged = false, officialInputTypes = false, api, readOnly, t }: EffortEditorProps): ReactNode {
   const [draft, setDraft] = useState<DraftLevels>(() => draftFrom(initialEfforts))
   const [modality, setModality] = useState<DraftModality>(() => modalityFrom(initialInput, initialImageGen))
@@ -377,17 +305,6 @@ export function EffortEditor({ route, routeApi, routeBaseURL, modelId, modelName
     || !sameModality(modality, initialInput, initialImageGen)
     || defaultEffortIntent !== undefined
 
-  /**
-   * What this editor last handed the injector, serialized for idempotency.
-   *
-   * The editor has no commit action of its own since C2: every change reports
-   * itself, and the injector decides where the intent lands. React's state
-   * updates are asynchronous, so each change point computes its OWN next value
-   * and passes it down — nothing here reads a state value the current event has
-   * not yet committed to. The ref then collapses repeat reports: a controlled
-   * text input fires on every keystroke, and the wire value only moves on some
-   * of them.
-   */
   const lastCommitRef = useRef<string | undefined>(undefined)
 
   const markDirty = (): void => {
@@ -400,16 +317,11 @@ export function EffortEditor({ route, routeApi, routeBaseURL, modelId, modelName
   }
 
   /**
-   * Report the row's complete pending edit to the injector.
-   *
-   * The whole intent is recomputed from the values handed in, never from the
-   * stored state: the caller has just computed them, and reading `draft` here
-   * would see the pre-update value on the reporting turn.
-   *
-   * The ladder part travels as `'keep'` when nothing is armed and nothing is
-   * stored: that is a no-op, NOT an unset -- sending `undefined` would stamp
-   * the durable unset marker onto a never-declared model and silence host
-   * auto-fill.
+   * The whole intent is recomputed from the values handed in, never from the stored state: the
+   * caller has just computed them, and reading `draft` here would see the pre-update value on the
+   * reporting turn. The ladder part travels as `'keep'` when nothing is armed and nothing is
+   * stored: that is a no-op, NOT an unset -- sending `undefined` would stamp the durable unset
+   * marker onto a never-declared model and silence host auto-fill.
    */
   const commitPending = (
     nextDraft: DraftLevels,
@@ -475,12 +387,6 @@ export function EffortEditor({ route, routeApi, routeBaseURL, modelId, modelName
     setMessage(undefined)
   }
 
-  /**
-   * The master switch. ON restores the ordinary ladder editing; OFF reports the
-   * explicit `false` declaration and takes the default pick with it (a pick
-   * names a level of a ladder that no longer exists). The DRAFT is deliberately
-   * left untouched: flipping back and forth loses no wire spellings.
-   */
   const patchThinking = (on: boolean): void => {
     markDirty()
     setThinking(on)
@@ -499,8 +405,6 @@ export function EffortEditor({ route, routeApi, routeBaseURL, modelId, modelName
     setMessage(undefined)
   }
 
-  /** Declare the chat-input pair: text always, image per `on`. Replaces 生图 —
-   * the three pills are mutually exclusive by construction. */
   const patchImage = (on: boolean): void => {
     markDirty()
     const nextModality: DraftModality = { declared: true, image: on, imageGen: false }
@@ -509,7 +413,6 @@ export function EffortEditor({ route, routeApi, routeBaseURL, modelId, modelName
     setMessage(undefined)
   }
 
-  /** Clear the whole declaration (the 文本 pill's click while declared). */
   const clearModality = (): void => {
     markDirty()
     const nextModality: DraftModality = { declared: false, image: false, imageGen: false }
@@ -518,8 +421,6 @@ export function EffortEditor({ route, routeApi, routeBaseURL, modelId, modelName
     setMessage(undefined)
   }
 
-  /** Toggle the image-generator state. Replaces any 文本/图片 declaration —
-   * an image generator carries no chat-input answer beside it. */
   const patchImageGen = (on: boolean): void => {
     markDirty()
     const nextModality: DraftModality = on
@@ -537,15 +438,6 @@ export function EffortEditor({ route, routeApi, routeBaseURL, modelId, modelName
     setMessage(undefined)
   }
 
-  /**
-   * Type into one capacity field.
-   *
-   * Write-through, not a draft: the two fields ARE the official form's fields,
-   * so every keystroke becomes that form's value and the card's own Save
-   * persists it. The text is kept verbatim while the caret is in the field, so
-   * the catalogue's `1M`/`128K` shorthand survives typing and is expanded to
-   * the plain token count only on the way into the official form.
-   */
   const patchCapacity = (which: 'context' | 'output', text: string): void => {
     const typed = text.slice(0, 20)
     const nextContext = which === 'context' ? typed : capacityContext
@@ -556,7 +448,6 @@ export function EffortEditor({ route, routeApi, routeBaseURL, modelId, modelName
     api.setCapacities?.({ contextWindow: parseCapacity(nextContext), maxTokens: parseCapacity(nextMax) })
   }
 
-  /** Leave a field: fold the typed shorthand back into grouped digits. */
   const normalizeCapacity = (which: 'context' | 'output'): void => {
     if (which === 'context') setCapacityContext((current) => capacityText(parseCapacity(current)))
     else setCapacityMax((current) => capacityText(parseCapacity(current)))

@@ -1,17 +1,7 @@
 /**
- * The Models-page DOM injection.
- *
- * Owns the document-wide MutationObserver, the debounced scan, the retry
- * backoff, the editor mounts, the host-label anchors and the ledger teardown.
- * The scan itself is `reconcile()` from the editor injector; this module is the
- * wiring and the lifecycle around it.
- *
- * The composer path is NOT this module's business: the caller hands `start()`
- * a synchronous hook that runs on every mutation burst BEFORE the debounced
- * scan, because the composer body must land before the first paint while the
- * settings-page scan does heavy wire reads.
- *
- * @module dsh-model-think-level/client/injection/models-page
+ * The composer path is NOT this module's business: the caller hands `start()` a synchronous hook
+ * that runs on every mutation burst BEFORE the debounced scan, because the composer body must land
+ * before the first paint while the settings-page scan does heavy wire reads.
  */
 
 import { createElement } from 'react'
@@ -102,17 +92,8 @@ import {
   type ConfigButtonSeatState,
 } from './config-button-seat.js'
 
-/** Dictionary namespace owning the Models page's copy (ui-settings-models). */
 const HOST_MODELS_NS = 'settings.models'
 
-/**
- * The official Models-page controls this plugin anchors to, as
- * (dictionary key, English copy) pairs — the English copy is both the anchor
- * for a host that ships no such namespace and the language the host itself
- * falls back to, so it stays valid in every configuration. Resolved through
- * the host's own dictionary so a third language (or a late language pack)
- * relabels the page and the anchors together.
- */
 const HOST_LABEL_KEYS = {
   // The disclosure copy was renamed `Capacities`/`容量` → `Model options`/
   // `模型选项` in 0.1.6-alpha.2, so the no-dictionary fallback carries BOTH
@@ -151,69 +132,43 @@ const HOST_LABEL_KEYS = {
   addModel: ['addModel', 'Add model', '添加模型'],
 } as const satisfies Record<keyof HostLabels, readonly [string, string, ...string[]]>
 
-/** The Models-page title-row seat (the 「配置」 button) needs only copy + open. */
 export interface ConfigSeatDeps {
   readonly t: Translate
   readonly onOpen: () => void
 }
 
-/** What the Models-page injection needs from its host. */
 export interface ModelsPageDeps {
-  /** The client root context. */
   ctx: ClientContext
-  /** The settings remote the editors read and write through. */
   api: RemoteApi
-  /** The plugin's locale-bound translator. */
   t: Translate
   /**
-   * Run once per idle pass, after everything the session held back landed.
-   * The pass's own snapshot (a fresh wire read taken when the official card
-   * just closed) is handed over so a complement that needs to look at the
-   * document does not pay a second round trip for the same view.
+   * Run once per idle pass, after everything the session held back landed. The pass's own snapshot
+   * (a fresh wire read taken when the official card just closed) is handed over so a complement
+   * that needs to look at the document does not pay a second round trip for the same view.
    */
   onIdle: (join?: SettingsJoin) => void
-  /** Wrap a subtree so it re-translates on a language switch. */
   refreshed: (children: () => ReactNode) => ReactNode
-  /** Present when the Models-page title row should carry the 「配置」 button. */
   configSeat?: ConfigSeatDeps
 }
 
-/** The Models-page injection's face. */
 export interface ModelsPageInjection {
-  /** The live scan state (the ledger teardown drains it). */
   readonly state: ScanState
-  /** The host label anchors in the host's ACTIVE language. */
   labels: () => HostLabels
-  /**
-   * Begin observing. `onComposerMutation` runs synchronously on every mutation
-   * burst, before the debounced scan.
-   */
   start: (onComposerMutation: () => void) => void
-  /** Disconnect the observer, cancel pending timers, stop the scan chain. */
   stopObserver: () => void
-  /** Land the held writes and unmount every editor; the fiber is going away. */
   teardown: () => void
-  /** Land only the committed writes and discard the rest (page unload). */
   flushOnUnload: () => void
   /** Force a rescan (document update, connection reset, preference flip). */
   schedule: () => void
 }
 
-/**
- * Build the Models-page injection.
- * @param deps - context, settings remote, copy, idle hook and locale refresh.
- * @returns the injection's {@link ModelsPageInjection} face.
- */
 export function createModelsPage(deps: ModelsPageDeps): ModelsPageInjection {
   const { ctx, api, t, onIdle, refreshed } = deps
 
   /**
-   * The official controls' aria-labels in the host's ACTIVE language.
-   *
-   * A thunk, never a cached value: the host renders those labels from its own
-   * dictionary through its own fallback chain, so re-reading per scan is what
-   * keeps a language switch (or a late language pack) from stranding the
-   * anchors on words the page no longer prints.
+   * A thunk, never a cached value: the host renders those labels from its own dictionary through
+   * its own fallback chain, so re-reading per scan is what keeps a language switch (or a late
+   * language pack) from stranding the anchors on words the page no longer prints.
    */
   const labels = (): HostLabels => {
     const translate = ctx.locale.bind(HOST_MODELS_NS) as (key: string) => string
@@ -251,15 +206,8 @@ export function createModelsPage(deps: ModelsPageDeps): ModelsPageInjection {
     }
   }
 
-  /** Debounce window for DOM-mutation scans (one scan per render burst). */
   const SCAN_DEBOUNCE_MS = 120
 
-  /**
-   * Gap between scans while a released request-header draft waits for the route
-   * its card was still creating when it closed. Deliberately unhurried: the
-   * write it is waiting for is the card's own, so a slow second beats a scan
-   * storm on a page nobody is touching.
-   */
   const DEFERRED_RETRY_MS = 1_000
   const scanState = createScanState()
   const providerOrderState = createProviderOrderState()
@@ -321,10 +269,9 @@ export function createModelsPage(deps: ModelsPageDeps): ModelsPageInjection {
   let composerMutation: (() => void) | undefined
 
   /**
-   * The early half of the reasoning-control takeover: every disclosure
-   * container a mutation burst ADDED has its official reasoning group hidden
-   * at once. Runs in the observer's microtask, so the group never reaches a
-   * paint; the scan re-asserts the same hide when it mounts the editor.
+   * The early half of the reasoning-control takeover: every disclosure container a mutation burst
+   * ADDED has its official reasoning group hidden at once. Runs in the observer's microtask, so
+   * the group never reaches a paint; the scan re-asserts the same hide when it mounts the editor.
    */
   const earlyHideOfficialReasoning = (records: readonly MutationRecord[]): void => {
     for (const record of records) {
@@ -344,10 +291,9 @@ export function createModelsPage(deps: ModelsPageDeps): ModelsPageInjection {
   let stopped = false
 
   /**
-   * The injector's dependencies, built ONCE outside the debounced scan: the
-   * teardown path (plugin dispose, page unload) drains the ledgers through the
-   * very same seam a live scan uses, so a landing write can never take a
-   * different path than an in-session one.
+   * The injector's dependencies, built ONCE outside the debounced scan: the teardown path (plugin
+   * dispose, page unload) drains the ledgers through the very same seam a live scan uses, so a
+   * landing write can never take a different path than an in-session one.
    */
   const injectorDeps: InjectorDeps = {
     api,
@@ -411,12 +357,11 @@ export function createModelsPage(deps: ModelsPageDeps): ModelsPageInjection {
   }
 
   /**
-   * Wake the injector when a failed idle pass's backoff expires: a settled
-   * settings page emits no DOM mutation, so without this the held intent would
-   * wait for a scan that never comes. One timer at a time, and a SHORTER
-   * request always wins — a pending long backoff must not swallow the 1s
-   * deferred-headers wake-up that arrives after it; the fired timer re-runs
-   * the scan, which re-arms the next backoff if the write is refused.
+   * Wake the injector when a failed idle pass's backoff expires: a settled settings page emits no
+   * DOM mutation, so without this the held intent would wait for a scan that never comes. One
+   * timer at a time, and a SHORTER request always wins — a pending long backoff must not swallow
+   * the 1s deferred-headers wake-up that arrives after it; the fired timer re-runs the scan, which
+   * re-arms the next backoff if the write is refused.
    */
   let retryAt = 0
   function scheduleRetry(delayMs: number): void {
@@ -433,11 +378,10 @@ export function createModelsPage(deps: ModelsPageDeps): ModelsPageInjection {
   }
 
   /**
-   * Apply every decoration that only needs the current DOM. Keeping this pass
-   * synchronous with the host's mutation commit prevents the first Models-page
-   * paint from showing the undecorated provider list and then shifting when the
-   * debounced scan catches up. The data-aware editor reconcile stays deferred
-   * below because it may read the settings wire.
+   * Apply every decoration that only needs the current DOM. Keeping this pass synchronous with the
+   * host's mutation commit prevents the first Models-page paint from showing the undecorated
+   * provider list and then shifting when the debounced scan catches up. The data-aware editor
+   * reconcile stays deferred below because it may read the settings wire.
    */
   const reconcileDom = (): void => {
     const root = panelRoot()
@@ -533,10 +477,9 @@ export function createModelsPage(deps: ModelsPageDeps): ModelsPageInjection {
   }
 
   /**
-   * A provider card wrote (or cleared) a route's balance URL. The chip reads
-   * that URL through the host, and the card and the list are separate mounts:
-   * drop the route's read stamp and rescan so the amount appears or disappears
-   * now instead of after the refresh window.
+   * A provider card wrote (or cleared) a route's balance URL. The chip reads that URL through the
+   * host, and the card and the list are separate mounts: drop the route's read stamp and rescan so
+   * the amount appears or disappears now instead of after the refresh window.
    */
   const onBalanceChanged = (event: Event): void => {
     const detail = (event as CustomEvent<{ route?: unknown }>).detail

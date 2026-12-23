@@ -1,16 +1,9 @@
 /**
- * Image configuration types, pure model derivation and legacy v2 parsing.
- *
- * Live model membership and connections are supplied by ImageConfiguration in
- * state.ts from the host's resolved llm-pi-ai settings. Runtime consumers must
- * use that adapter; the v2 file helpers below are retained for compatibility
- * tests and legacy preference/diagnostic migration only.
- *
- * image.json now stores v3 preferences and connection-scoped observations. A
- * stored v2 models[] snapshot never authorizes a model or supplies a connection
- * to a live image operation.
- *
- * @module dsh-model-think-level/image/config
+ * Live model membership and connections are supplied by ImageConfiguration in state.ts from the
+ * host's resolved llm-pi-ai settings. Runtime consumers must use that adapter; the v2 file helpers
+ * below are retained for compatibility tests and legacy preference/diagnostic migration only.
+ * image.json now stores v3 preferences and connection-scoped observations. A stored v2 models[]
+ * snapshot never authorizes a model or supplies a connection to a live image operation.
  */
 
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -19,36 +12,28 @@ import { IMAGE_CONFIG_FILE } from '../constants.js'
 import { harnessHome } from '../key-index.js'
 import { IMAGE_SIZE_TIERS } from './sizes.js'
 
-/** Endpoint verdict of one image model. `unverified` is the honest default. */
 export type EndpointStatus = 'unverified' | 'ok' | 'unsupported'
 
-/** Wire shape the model row speaks. Only OpenAI-compatible images is wired up. */
 export type ImageApi = 'images' | 'none'
 
-/** The conservative ability table every freshly derived row starts with. */
 export interface ImageParams {
   readonly sizes: readonly string[]
   readonly qualities: readonly string[]
   readonly maxN: number
-  /** How the endpoint wants its answer: b64 inline, an output_format field, or nothing. */
   readonly responseFormat: 'b64_json' | 'output_format' | 'none'
 }
 
-/** One derived model row, before user overrides. */
 export interface ImageModelSeed {
   readonly id: string
   readonly route: string
   readonly modelId: string
   readonly label: string
-  /** The route profile's `displayName` (the provider name the Models page
-   * shows), when the profile has one; absent when the profile does not. */
   readonly providerLabel?: string
   readonly api: ImageApi
   readonly baseURL: string
   readonly keyRef?: string
 }
 
-/** One current derived image model, combined with connection-scoped diagnostics. */
 export interface ImageModel {
   readonly id: string
   readonly route: string
@@ -63,7 +48,6 @@ export interface ImageModel {
   readonly lastGoodParams: ImageParams | null
 }
 
-/** The defaults every model row inherits when it does not override. */
 export interface ImageDefaults {
   readonly size: string
   readonly quality: string
@@ -71,30 +55,20 @@ export interface ImageDefaults {
   readonly timeoutMs: number
 }
 
-/** One live runtime projection; version 2 is the legacy structural contract. */
 export interface ImageConfig {
   readonly version: 2
-  /**
-   * Whether the image-generation service is on. Off means the native tool is
-   * not registered and every generation entry refuses; the models and image
-   * params stay in the file untouched, so switching back on costs one click.
-   */
   readonly enabled: boolean
-  /** When `models[]` was last re-derived from the settings document. */
   readonly syncedAt: string
-  /** `"<route>/<modelId>"` of the default model, when the user picked one. */
   readonly defaultModel: string | null
   readonly defaults: ImageDefaults
   readonly outputDir: string
   readonly models: readonly ImageModel[]
 }
 
-/** A mutable view of the config the writers build from. */
 export type ImageConfigDraft = {
   -readonly [K in keyof ImageConfig]: ImageConfig[K]
 }
 
-/** Conservative defaults: nothing here assumes a capability the API may not have. */
 export const IMAGE_FALLBACK_PARAMS: ImageParams = {
   sizes: IMAGE_SIZE_TIERS.map(tier => tier.value),
   qualities: ['low', 'medium', 'high', 'auto'],
@@ -102,12 +76,10 @@ export const IMAGE_FALLBACK_PARAMS: ImageParams = {
   responseFormat: 'b64_json',
 }
 
-/** Absolute path of the image config. */
 export function imageConfigFilePath(home: string = harnessHome()): string {
   return join(home, 'dsh-model-think-level', IMAGE_CONFIG_FILE)
 }
 
-/** A fresh, empty config. */
 export function emptyImageConfig(now: () => Date = () => new Date()): ImageConfig {
   return {
     version: 2,
@@ -120,7 +92,6 @@ export function emptyImageConfig(now: () => Date = () => new Date()): ImageConfi
   }
 }
 
-/** Whether a value is a plain-ish object (not null, not an array). */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -155,10 +126,10 @@ export function parseImageParams(raw: unknown): ImageParams | undefined {
 }
 
 /**
- * Parse an already-decoded config document. Never throws and never trusts the
- * input: anything unrecognisable is dropped field by field, so a hand-edited
- * or truncated file costs at most the fields it got wrong. Overrides of model
- * rows this document does not know are kept — the next sync may re-derive them.
+ * Parse an already-decoded config document. Never throws and never trusts the input: anything
+ * unrecognisable is dropped field by field, so a hand-edited or truncated file costs at most the
+ * fields it got wrong. Overrides of model rows this document does not know are kept — the next
+ * sync may re-derive them.
  */
 export function parseImageConfig(raw: unknown, now: () => Date = () => new Date()): ImageConfig {
   const base = emptyImageConfig(now)
@@ -233,7 +204,6 @@ function parseImageModel(raw: Record<string, unknown>): ImageModel | undefined {
   }
 }
 
-/** Read the config; an absent or unreadable file means a fresh, empty one. */
 export function readImageConfig(file: string = imageConfigFilePath()): ImageConfig {
   let text: string
   try {
@@ -250,7 +220,6 @@ export function readImageConfig(file: string = imageConfigFilePath()): ImageConf
   }
 }
 
-/** Write the config at one path, atomically (sibling temp file, then rename). */
 export function writeImageConfig(document: ImageConfig, file: string = imageConfigFilePath()): void {
   mkdirSync(dirname(file), { recursive: true })
   const temporary = `${file}.${process.pid}.tmp`
@@ -313,16 +282,9 @@ export function deriveImageSeeds(providers: Record<string, Record<string, unknow
 }
 
 /**
- * Re-derive `models[]` from the settings document while keeping every stored
- * override keyed by model id. A derived row starts from the conservative
- * ability table; a stored row of the same id hands its overrides (endpoint
- * verdict, params, lastGoodParams) forward. Rows the settings document no
- * longer declares are dropped; defaultModel that points at a dropped model is
- * cleared.
- *
- * The old per-row size/quality/n picks are gone on purpose: the pane's params
- * row is the single place those are chosen, so a leftover pick from an older
- * build must not quietly outrank it. They are simply not carried forward.
+ * The old per-row size/quality/n picks are gone on purpose: the pane's params row is the single
+ * place those are chosen, so a leftover pick from an older build must not quietly outrank it. They
+ * are simply not carried forward.
  */
 export function syncImageConfig(
   stored: ImageConfig,
@@ -362,10 +324,9 @@ export function syncImageConfig(
 }
 
 /**
- * Resolve the model a generation should use, per the design's priority:
- * an explicit pick (the dialog's current model, or a call's `model` argument)
- * wins; then the config's defaultModel; then the sole candidate when exactly
- * one exists. `undefined` when nothing resolves.
+ * Resolve the model a generation should use, per the design's priority: an explicit pick (the
+ * dialog's current model, or a call's `model` argument) wins; then the config's defaultModel; then
+ * the sole candidate when exactly one exists. `undefined` when nothing resolves.
  */
 export function resolveImageModel(
   config: ImageConfig,
@@ -388,10 +349,9 @@ export function resolveImageModel(
 }
 
 /**
- * The params one generation uses: the call's explicit values win, then the
- * config defaults (the pane's params row). `n` is additionally clamped to the
- * model's ability table (a row that says maxN 2 never fires 8 requests).
- * `referenceImages` never comes from config — it is per-call.
+ * The params one generation uses: the call's explicit values win, then the config defaults (the
+ * pane's params row). `n` is additionally clamped to the model's ability table (a row that says
+ * maxN 2 never fires 8 requests). `referenceImages` never comes from config — it is per-call.
  */
 export function effectiveParams(
   config: ImageConfig,
@@ -406,7 +366,6 @@ export function effectiveParams(
   }
 }
 
-/** One synchronous read-modify-write of the config file. */
 export function updateImageConfig(
   mutate: (document: ImageConfig) => ImageConfig,
   file: string = imageConfigFilePath(),

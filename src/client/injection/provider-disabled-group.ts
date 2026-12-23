@@ -1,69 +1,40 @@
 /**
- * The folded group of switched-off providers on the official Models page.
- *
- * A switched-off provider is not deleted: its row is the only place it can be
- * switched back on, and its configuration is still the user's. It does not
- * belong in the list the user reads either — a page whose built-in providers all
- * stay in the way makes the two or three real ones hard to find. So the rows of
- * the switched-off providers fold away behind one control at the end of the
- * list, and that control says how many are folded and unfolds them again.
- *
- * Unfolding does not scatter them back among the providers that are on: the
- * folded rows are ORDERED behind the control, so the group reads as one group
- * under its own control. The order comes from the plugin's stylesheet
- * (`.bre-row-folded`, `.bre-provider-disabled-seat`), where `!important` outranks
- * the inline orders the drag passes write — this module therefore never has to
- * fight them for the attribute, and the rows are never moved or rebuilt: their
- * DOM slot, which the drag passes read back out of the DOM, stays exactly where
- * the host put them.
- *
- * The only node this module inserts is its own control, as the list's last item:
- * a control outside the list could not head rows inside it, and the list is a
- * flex column the host itself lays out. Both the class writes and the insertion
- * are guarded on the state they would produce: a scan that changes nothing
- * writes nothing, because every write here would otherwise feed the observer
- * that scheduled the scan.
- *
- * The folded state is per session and deliberately not stored. The point of the
- * group is that the switched-off providers are out of the way, and a reload
- * showing them folded again is the behaviour that was asked for.
- *
- * @module dsh-model-think-level/client/injection/provider-disabled-group
+ * Unfolding does not scatter them back among the providers that are on: the folded rows are
+ * ORDERED behind the control, so the group reads as one group under its own control. The order
+ * comes from the plugin's stylesheet (`.bre-row-folded`, `.bre-provider-disabled-seat`), where
+ * `!important` outranks the inline orders the drag passes write — this module therefore never has
+ * to fight them for the attribute, and the rows are never moved or rebuilt: their DOM slot, which
+ * the drag passes read back out of the DOM, stays exactly where the host put them. The only node
+ * this module inserts is its own control, as the list's last item: a control outside the list
+ * could not head rows inside it, and the list is a flex column the host itself lays out. Both the
+ * class writes and the insertion are guarded on the state they would produce: a scan that changes
+ * nothing writes nothing, because every write here would otherwise feed the observer that
+ * scheduled the scan.
  */
 
 import { isProviderEnabled } from '../provider-enabled.js'
 import type { HostLabels } from './models-page-editor.js'
 import { providerIdOfRow, rowsListOf } from './provider-order-drag.js'
 
-/** Marks the group's own seat, and nothing else on the page. */
 const GROUP_ATTR = 'data-bre-provider-disabled-group'
 
-/** The seat itself: the list item this module owns, and the group's header. */
 const SEAT_CLASS = 'bre-provider-disabled-seat'
 
-/** The button inside the seat — what the user clicks, and what carries the label. */
 const CONTROL_CLASS = 'bre-provider-disabled-group'
 
-/** Set on every switched-off provider's row, open or closed: the tail it is ordered into. */
 const FOLDED_CLASS = 'bre-row-folded'
 
-/** Set on a switched-off provider's row while the group is closed. */
 const HIDDEN_CLASS = 'bre-row-hidden'
 
-/** Per-scan bookkeeping (one instance lives in `models-page.ts`). */
 export interface ProviderDisabledGroupState {
-  /** Whether the folded rows are currently unfolded. */
   expanded: boolean
 }
 
 export interface ProviderDisabledGroupDeps {
-  /** The plugin's own translator, for the control's label and tooltip. */
   t: (key: string, params?: Record<string, string | number>) => string
-  /** The official `settings.models` label sets, resolved fresh on every scan. */
   labels: () => HostLabels
 }
 
-/** One provider row, named, with the store's answer for it. */
 interface NamedRow {
   row: HTMLElement
   id: string
@@ -76,15 +47,10 @@ export function createProviderDisabledGroupState(): ProviderDisabledGroupState {
 }
 
 /**
- * Fold the switched-off providers away — or put them back when the control says
- * so — and keep the control's own label, count and position in step.
- *
- * Idempotent: a row already folded stays folded, and the control is only ever
- * written when a value genuinely changed, so a scan never mutates the page on
- * behalf of a state that is already on it.
- * @param list - the provider list already resolved by the caller's scan (see
- *   `reconcileProviderOrder`); re-deriving it here costs a document-wide walk
- *   per pass, and one burst runs several passes.
+ * Idempotent: a row already folded stays folded, and the control is only ever written when a value
+ * genuinely changed, so a scan never mutates the page on behalf of a state that is already on it.
+ * `reconcileProviderOrder`); re-deriving it here costs a document-wide walk per pass, and one
+ * burst runs several passes.
  */
 export function reconcileProviderDisabledGroup(
   root: HTMLElement,
@@ -114,7 +80,6 @@ export function reconcileProviderDisabledGroup(
   if (button !== undefined) labelControl(button, folded, deps, state)
 }
 
-/** Remove the control and unfold every row it hid. */
 export function teardownProviderDisabledGroup(): void {
   for (const seat of Array.from(document.querySelectorAll<HTMLElement>(`[${GROUP_ATTR}]`))) {
     seat.remove()
@@ -126,7 +91,6 @@ export function teardownProviderDisabledGroup(): void {
   }
 }
 
-/** The list's rows that name their provider, with the store's answer for each. */
 function namedRows(list: HTMLElement, labels: HostLabels): NamedRow[] {
   const rows: NamedRow[] = []
   for (const child of Array.from(list.children)) {
@@ -144,7 +108,6 @@ function namedRows(list: HTMLElement, labels: HostLabels): NamedRow[] {
   return rows
 }
 
-/** Fold the switched-off rows away, or put them back when the group is open. */
 function foldRows(rows: readonly NamedRow[], state: ProviderDisabledGroupState): void {
   for (const entry of rows) {
     const switchedOff = !entry.enabled
@@ -161,9 +124,8 @@ function foldRows(rows: readonly NamedRow[], state: ProviderDisabledGroupState):
 }
 
 /**
- * The seat this module owns on this list: the list item carrying the group's
- * control, found among the list's OWN children so a second list would keep its
- * own control instead of sharing one.
+ * The seat this module owns on this list: the list item carrying the group's control, found among
+ * the list's OWN children so a second list would keep its own control instead of sharing one.
  */
 function groupSeatOf(list: HTMLElement): HTMLElement | undefined {
   for (const child of Array.from(list.children)) {
@@ -172,15 +134,14 @@ function groupSeatOf(list: HTMLElement): HTMLElement | undefined {
   return undefined
 }
 
-/** The seat's own button: what carries the label and what the user clicks. */
 function controlOf(seat: HTMLElement): HTMLElement | undefined {
   return seat.querySelector<HTMLElement>(`button.${CONTROL_CLASS}`) ?? undefined
 }
 
 /**
- * The seat and its control: the list's last item, heading the rows the
- * stylesheet orders behind it. It stays in the document once it exists — a scan
- * removes it only when no provider is switched off any more.
+ * The seat and its control: the list's last item, heading the rows the stylesheet orders behind
+ * it. It stays in the document once it exists — a scan removes it only when no provider is
+ * switched off any more.
  */
 function createSeat(
   list: HTMLElement,
@@ -209,7 +170,6 @@ function createSeat(
   return seat
 }
 
-/** Repaint the folded rows and the control from the stores, right now. */
 function repaint(
   list: HTMLElement,
   deps: ProviderDisabledGroupDeps,
@@ -229,7 +189,6 @@ function repaint(
   labelControl(control, folded, deps, state)
 }
 
-/** Say how many providers are folded, and which way the control moves them. */
 function labelControl(
   control: HTMLElement,
   folded: number,

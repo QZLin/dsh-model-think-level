@@ -1,67 +1,41 @@
 /**
- * The protocol menu a key's picker opens.
- *
- * A native `<select>` was the first shape of this control, but the OS draws its
- * list and no page can put an explanation beside an option — and these options
- * are not self-describing: "Chat Completions" and "Responses" are the same
- * provider's two wires, and which one a key should use is a question about the
- * models behind it, not about the acronym. The menu therefore renders its own
- * list: one row per protocol, the protocol's name, and the line that says what
- * it is for. The row in force takes the accent tint and accent ink — and no
- * tick: a tick makes the picked row wider than its neighbours, so the list would
- * shift under the pointer at the very moment of the pick (选中只高亮，不加对勾).
- *
- * It is portalled onto `<body>`: the key list clips its own overflow, so a menu
- * drawn inside the row would be cut off by the panel it belongs to. Fixed
- * positioning against the trigger's rect keeps it attached while the settings
- * page scrolls, and it closes on an outside press, on Escape, and on a pick.
- *
- * @module dsh-model-think-level/client/ProtocolMenu
+ * A native `<select>` was the first shape of this control, but the OS draws its list and no page
+ * can put an explanation beside an option — and these options are not self-describing: "Chat
+ * Completions" and "Responses" are the same provider's two wires, and which one a key should use
+ * is a question about the models behind it, not about the acronym. The menu therefore renders its
+ * own list: one row per protocol, the protocol's name, and the line that says what it is for. The
+ * row in force takes the accent tint and accent ink — and no tick: a tick makes the picked row
+ * wider than its neighbours, so the list would shift under the pointer at the very moment of the
+ * pick (选中只高亮，不加对勾).
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-/** One choice: the protocol's stored value, its name, and what it is for. */
 export interface ProtocolOption {
-  /** The value written to the key index ('' = follow the provider's own). */
   readonly value: string
-  /** The protocol's name, as the row reads it. */
   readonly title: string
-  /** One line saying what the protocol is for. */
   readonly hint: string
 }
 
-/** Props of {@link ProtocolMenu}. */
 export interface ProtocolMenuProps {
-  /** The trigger the menu hangs off. */
   readonly anchor: HTMLElement
-  /** The menu's own heading. */
   readonly label: string
-  /** The choices, in order; the pinned one keeps its own seat (see offeredProtocols). */
   readonly options: readonly ProtocolOption[]
-  /** The value currently in force ('' for the provider's own protocol). */
   readonly selected: string
-  /** Called with the picked value; the menu closes itself afterwards. */
   readonly onPick: (value: string) => void
-  /** Called when the menu wants to close without a pick. */
   readonly onClose: () => void
 }
 
-/** The gap between the trigger and the menu, in pixels. */
 const MENU_GAP = 6
 
-/** The menu's width; wide enough for the longest hint without wrapping badly. */
 const MENU_WIDTH = 292
 
-/** Keep the menu this far from the viewport edges. */
 const MENU_MARGIN = 8
 
-/** The room one option takes, used to decide whether the menu fits below. */
 const OPTION_HEIGHT = 52
 
-/** Where the menu sits: its left edge on the trigger's, below unless it would hang off. */
 function place(anchor: HTMLElement, count: number): { left: number; top: number } {
   const rect = anchor.getBoundingClientRect()
   const height = count * OPTION_HEIGHT + 46
@@ -80,11 +54,6 @@ function place(anchor: HTMLElement, count: number): { left: number; top: number 
   return { left, top }
 }
 
-/**
- * Render the protocol menu for one key row.
- * @param props - see {@link ProtocolMenuProps}.
- * @returns the menu, portalled onto `<body>`.
- */
 export function ProtocolMenu(props: ProtocolMenuProps): ReactNode {
   const { anchor, label, options, selected, onPick, onClose } = props
   const [position, setPosition] = useState(() => place(anchor, options.length))

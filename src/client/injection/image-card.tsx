@@ -1,28 +1,18 @@
 /**
- * The keyed image card: the `tool.call.toolview` entry that renders the
- * `generate_image` tool's result as actual pictures in the conversation.
- *
- * Without this entry the generic tool row shows only the result's TEXT — its
- * image body (`imageCardModel`) is hard-wired to `read_image` — so the
- * generated image would never be visible even though the durable result
- * carries it. The card therefore reads the image blocks straight from the
- * persisted result content and renders them through the OFFICIAL
- * `tool.call.images` child slot (`dsh-client-ui-attachment`'s gallery), which
- * needs no plugin-owned fetch route: the bytes load through the host's own
- * attachment pipeline. Declaring `tool.call.images` under `children` is what
- * authorizes the entry's `renderSlot` to dispatch it.
- *
- * The card is keyed by the tool name the HOST reports (the config route's
- * `tool.name`), because a dsh-image-gen install can own the plain
- * `generate_image` key — the host then registers this plugin's tool under a
- * fallback name, and the card must follow the tool, never the wishful name.
- * That host fact is a RECONCILIATION, not a precondition: the entry is first
- * registered under the plain `IMAGE_TOOL_KEY` and re-keyed when the route
- * names a different tool. A page loaded while the tool was still unregistered
- * (the route reported `name: null`) would otherwise never register a card at
- * all, and the generic row shows no image for any tool but `read_image`.
- *
- * @module dsh-model-think-level/client/injection/image-card
+ * Without this entry the generic tool row shows only the result's TEXT — its image body
+ * (`imageCardModel`) is hard-wired to `read_image` — so the generated image would never be visible
+ * even though the durable result carries it. The card therefore reads the image blocks straight
+ * from the persisted result content and renders them through the OFFICIAL `tool.call.images` child
+ * slot (`dsh-client-ui-attachment`'s gallery), which needs no plugin-owned fetch route: the bytes
+ * load through the host's own attachment pipeline. Declaring `tool.call.images` under `children`
+ * is what authorizes the entry's `renderSlot` to dispatch it. The card is keyed by the tool name
+ * the HOST reports (the config route's `tool.name`), because a dsh-image-gen install can own the
+ * plain `generate_image` key — the host then registers this plugin's tool under a fallback name,
+ * and the card must follow the tool, never the wishful name. That host fact is a RECONCILIATION,
+ * not a precondition: the entry is first registered under the plain `IMAGE_TOOL_KEY` and re-keyed
+ * when the route names a different tool. A page loaded while the tool was still unregistered (the
+ * route reported `name: null`) would otherwise never register a card at all, and the generic row
+ * shows no image for any tool but `read_image`.
  */
 
 import { createElement } from 'react'
@@ -31,14 +21,12 @@ import { cachedImageConfigView, readImageConfigView } from '../image-config-clie
 import type { ClientContext, SlotRegistrarFace } from '../types.js'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 
-/** The slot name the official gallery renders under. */
 const IMAGES_SLOT = 'tool.call.images'
 
 /**
- * The wire name this plugin's tool registers under in the ordinary case
- * (`IMAGE_TOOL_NAME` in the host-side `image/tool.ts`, which the browser
- * cannot import — it pulls in the node-only generate path). Used as the card's
- * first key so the entry never depends on the config route answering.
+ * The wire name this plugin's tool registers under in the ordinary case (`IMAGE_TOOL_NAME` in the
+ * host-side `image/tool.ts`, which the browser cannot import — it pulls in the node-only generate
+ * path). Used as the card's first key so the entry never depends on the config route answering.
  */
 const IMAGE_TOOL_KEY = 'generate_image'
 
@@ -54,9 +42,7 @@ interface ImageRefLike {
   }
 }
 
-/** The block face the toolview slot occurrence carries, narrowed to what this card reads. */
 interface ToolBlockLike {
-  /** Settled marker: a running call carries `phase` instead. */
   readonly kind?: string
   readonly phase?: string
   readonly content?: readonly { readonly type: string; readonly text?: string; readonly attachment?: ImageRefLike['attachment'] }[]
@@ -72,14 +58,12 @@ interface ToolBlockLike {
   }
 }
 
-/** The occurrence props the Tool row hands a keyed toolview entry. */
 interface ImageCardProps {
   readonly block?: ToolBlockLike
   readonly renderSlot?: (name: string, props: Record<string, unknown>) => ReactNode
   readonly loadImage?: (ref: ImageRefLike['attachment']) => unknown
 }
 
-/** The image attachments one settled result carries, in order. */
 export function imageRefsOf(block: ToolBlockLike | undefined): readonly ImageRefLike[] {
   if (block === undefined || typeof block !== 'object') return []
   // `content` is the host's real shape (the settled tool-result node carries
@@ -96,7 +80,6 @@ export function imageRefsOf(block: ToolBlockLike | undefined): readonly ImageRef
   return refs
 }
 
-/** The first text block of one settled result (the error sentence on failure). */
 function textOf(block: ToolBlockLike): string | null {
   const content = Array.isArray(block.content) ? block.content : []
   for (const part of content) {
@@ -105,7 +88,6 @@ function textOf(block: ToolBlockLike): string | null {
   return null
 }
 
-/** The one-line caption under the gallery: model, effective params, file paths. */
 function captionOf(block: ToolBlockLike): string | null {
   const meta = block.meta
   if (meta === undefined || typeof meta !== 'object') return null
@@ -120,7 +102,6 @@ function captionOf(block: ToolBlockLike): string | null {
   return lines.length > 0 ? lines.join('\n') : null
 }
 
-/** The card component: gallery through the official slot, caption under it. */
 export function ImageToolCard(props: ImageCardProps & { t: Translate }): ReactNode {
   const block = props.block
   const settled = block !== undefined && typeof block === 'object' && 'kind' in block
@@ -145,7 +126,6 @@ export function ImageToolCard(props: ImageCardProps & { t: Translate }): ReactNo
   )
 }
 
-/** Register one keyed entry under `name`. @returns the disposer. */
 function registerFor(slots: SlotRegistrarFace | undefined, name: string, t: Translate): () => void {
   if (slots === undefined) return () => {}
   let dispose: (() => void) | undefined
@@ -167,16 +147,12 @@ function registerFor(slots: SlotRegistrarFace | undefined, name: string, t: Tran
 }
 
 /**
- * Register the image card, then follow the tool to whatever name the host
- * actually gave it.
- *
- * The entry is registered under `IMAGE_TOOL_KEY` right away rather than waiting
- * for the config route: the route only names a tool that is ALREADY registered,
- * so a page loaded before the host's `tools.register` succeeded would sit
- * forever without a card — which is exactly the silent failure this card
- * exists to avoid. When the route then reports a different name (a dsh-image-gen
- * install owns the plain key, so the host renamed this tool), the entry is
- * disposed and re-registered under the reported name.
+ * The entry is registered under `IMAGE_TOOL_KEY` right away rather than waiting for the config
+ * route: the route only names a tool that is ALREADY registered, so a page loaded before the
+ * host's `tools.register` succeeded would sit forever without a card — which is exactly the silent
+ * failure this card exists to avoid. When the route then reports a different name (a dsh-image-gen
+ * install owns the plain key, so the host renamed this tool), the entry is disposed and
+ * re-registered under the reported name.
  */
 export function registerImageCard(ctx: ClientContext, t: Translate): void {
   const slots = (ctx as unknown as { slots?: SlotRegistrarFace }).slots

@@ -1,6 +1,3 @@
-/** Copy dictionaries for the thinking-effort + input-modality editor. */
-
-/** English strings (the key-set source of truth). */
 export const en = {
   reasoningEffort: 'Reasoning effort',
   thinkingMode: 'Thinking',
@@ -254,10 +251,8 @@ export const en = {
   errorDetailFixedLabel: 'fixed label, hiding the real reason',
 }
 
-/** The plugin's locale key union. */
 export type BreKey = keyof typeof en
 
-/** Chinese strings (same keys as {@link en}). */
 export const zh: { [Key in keyof typeof en]: string } = {
   reasoningEffort: '思考强度',
   thinkingMode: '思考',

@@ -1,32 +1,20 @@
 /**
- * Deferred API keys: the create-provider card's key list, held until the
- * provider it belongs to exists.
- *
- * The edit card's key list ({@link KeyManager}) is a view over HOST state —
- * every mutation rides the key route, and that route refuses a provider the
- * settings document does not declare. The create card's list edits exactly
- * such a route: the id the user is TYPING is the one thing about the card the
- * document does not have yet, and the card's own 保存 is what declares it. So
- * the list on that card runs over a DRAFT store this module owns (see
- * {@link createDraftKeyClient}), and the drafts wait here as an INTENT until
- * the route really is declared — the same contract the card's request headers
- * already follow (see `staged-headers`), for the same reason: the host's
- * fail-closed fence on the key route is what keeps a stray profile out of the
- * document, and it stays exactly as it is.
- *
- * The wait is bounded the same way: a pane's unmount cannot tell "the create
- * landed and the card closed" from "the user gave up", so an intent is
- * RELEASED at unmount and retired after {@link RELEASE_GRACE_MS}. And what
- * decides whether an intent may write is the BASELINE — whether the route was
- * already declared when the intent was staged — because an id that names an
- * existing provider belongs to that provider, not to this card's drafts.
- *
- * The draft VALUES live in this page's memory only. They are never persisted,
- * never sent anywhere but the eventual writes, and a reload discards them
- * exactly as it discards the card's own unsaved fields — the contract the
- * pane's copy states.
- *
- * @module dsh-model-think-level/client/injection/staged-keys
+ * The edit card's key list ({@link KeyManager}) is a view over HOST state — every mutation rides
+ * the key route, and that route refuses a provider the settings document does not declare. The
+ * create card's list edits exactly such a route: the id the user is TYPING is the one thing about
+ * the card the document does not have yet, and the card's own 保存 is what declares it. So the list
+ * on that card runs over a DRAFT store this module owns (see {@link createDraftKeyClient}), and
+ * the drafts wait here as an INTENT until the route really is declared — the same contract the
+ * card's request headers already follow (see `staged-headers`), for the same reason: the host's
+ * fail-closed fence on the key route is what keeps a stray profile out of the document, and it
+ * stays exactly as it is. The wait is bounded the same way: a pane's unmount cannot tell "the
+ * create landed and the card closed" from "the user gave up", so an intent is RELEASED at unmount
+ * and retired after {@link RELEASE_GRACE_MS}. And what decides whether an intent may write is the
+ * BASELINE — whether the route was already declared when the intent was staged — because an id
+ * that names an existing provider belongs to that provider, not to this card's drafts. The draft
+ * VALUES live in this page's memory only. They are never persisted, never sent anywhere but the
+ * eventual writes, and a reload discards them exactly as it discards the card's own unsaved fields
+ * — the contract the pane's copy states.
  */
 
 import { isLegalKeyValue, maskKeyValue, normalizeKeyAlias, type RouteProtocol } from '../../key-refs.js'
@@ -34,87 +22,59 @@ import type { KeyAnswer, KeyManagerClient, KeyRow, KeyState } from '../key-manag
 import { describeNamespace, routeIsDeclared } from '../ops.js'
 import type { RemoteApi } from '../types.js'
 
-/**
- * How long a released intent keeps waiting for its route to appear. The same
- * window the headers ledger uses, and for the same reason: it only has to
- * cover the gap between the card's own 保存 landing and the next scan reading
- * it.
- */
 export const RELEASE_GRACE_MS = 15_000
 
 /**
- * How many drain passes an intent may fail before its drafts are given up on.
- * A key draft is unrecoverable once dropped (the card it came from is gone),
- * so a transient refusal gets retried rather than dropped at once — but a
- * write the host keeps refusing must not keep the scan coming for ever.
+ * How many drain passes an intent may fail before its drafts are given up on. A key draft is
+ * unrecoverable once dropped (the card it came from is gone), so a transient refusal gets retried
+ * rather than dropped at once — but a write the host keeps refusing must not keep the scan coming
+ * for ever.
  */
 const MAX_DRAIN_ATTEMPTS = 3
 
-/** One draft key as the create card's list holds it. The value never leaves
- * this page until the drain writes it. */
+/**
+ * One draft key as the create card's list holds it. The value never leaves this page until the
+ * drain writes it.
+ */
 export interface StagedKeyDraft {
-  /** Browser-side row identity; the host mints its own references on write. */
   readonly ref: string
-  /** The secret itself, held in memory until the drain stores it. */
   readonly value: string
   /** Stored label; absent means the row shows its masked value. */
   readonly alias?: string
-  /** Wire protocol this key pins; absent follows the provider's own. */
   readonly protocol?: RouteProtocol
-  /** Whether the key is switched into the routing pool. */
   readonly enabled: boolean
 }
 
 /** How far the drain got with one draft: its host reference once the value
  * landed, and the draft fields the host currently holds for it. */
 interface StagedKeyLanding {
-  /** The draft this landing belongs to ({@link StagedKeyDraft.ref}). */
   readonly ref: string
   /** The reference the host minted or reused when it stored the value. */
   readonly hostRef: string
-  /** Snapshot of the fields currently applied to the host reference. */
   draft: StagedKeyDraft
 }
 
-/** One pane's held key list, keyed by the route it will be written to. */
 export interface StagedKeyIntent {
-  /** The complete draft list — the same whole-list value the pane renders. */
   drafts: readonly StagedKeyDraft[]
-  /** Which drafts have already landed, with the host references they landed as. */
   readonly landed: StagedKeyLanding[]
-  /** Changes whenever the pane replaces this intent's desired draft list. */
   revision: number
-  /** Whether this route was already declared when this card first asked. */
   declaredBefore?: boolean
-  /** When the pane that staged this intent unmounted, if it has. */
   releasedAt?: number
-  /** Whether a missing pre-save baseline has already been reported. */
   noted?: boolean
-  /** A post-save route exists, but its pre-save ownership is unknown. */
   baselineMissing?: boolean
-  /** Failed drain passes since the last one that wrote something. */
   attempts: number
 }
 
-/** The session's deferred-key ledger. */
 export interface StagedKeysState {
-  /** Held drafts, by route. Readable so a test (and the console) can see what
-   * the session is still holding. */
   readonly intents: Map<string, StagedKeyIntent>
-  /** The first successful pre-save answer for each route. */
   readonly baseline: Map<string, boolean>
-  /** Baseline reads currently in flight. */
   readonly baselinePending: Set<string>
-  /** Baseline reads that failed before producing a pre-save answer. */
   readonly baselineFailures: Set<string>
-  /** Active intents keep late add references available to a restaged route. */
   readonly activeIntents: Map<string, StagedKeyIntent>
-  /** One drain at a time, with another pass requested on concurrent edits. */
   draining: boolean
   drainAgain: boolean
 }
 
-/** A fresh, empty ledger. */
 export function createStagedKeysState(): StagedKeysState {
   return {
     intents: new Map(),
@@ -128,16 +88,10 @@ export function createStagedKeysState(): StagedKeysState {
 }
 
 /**
- * Hold one pane's draft list for a route that is not declared yet.
- *
- * An empty list WITHDRAWS instead of staging: "no keys" is the state the route
- * is already in, so staging it would only arm a write that changes nothing.
- * The stamps of a known intent are kept: a list that changes after the pane is
- * gone must not restart the grace window, and a list that changes after its
- * route was already declared is still one that route never belonged to.
- * @param state - the session's ledger.
- * @param route - the route the pane's id field currently reads.
- * @param drafts - the complete draft list.
+ * An empty list WITHDRAWS instead of staging: "no keys" is the state the route is already in, so
+ * staging it would only arm a write that changes nothing. The stamps of a known intent are kept: a
+ * list that changes after the pane is gone must not restart the grace window, and a list that
+ * changes after its route was already declared is still one that route never belonged to.
  */
 export function stageKeys(state: StagedKeysState, route: string, drafts: readonly StagedKeyDraft[]): void {
   if (route.length === 0) return
@@ -177,15 +131,14 @@ function sameDrafts(left: readonly StagedKeyDraft[], right: readonly StagedKeyDr
   })
 }
 
-/** Drop the drafts for a route; an active request will stop after it settles. */
 export function withdrawKeys(state: StagedKeysState, route: string): void {
   state.intents.delete(route)
   if (state.draining) state.drainAgain = true
 }
 
 /**
- * Mark one route's drafts as orphaned: the pane that staged them is gone and
- * the card's own 保存 has already been pressed or will never be.
+ * Mark one route's drafts as orphaned: the pane that staged them is gone and the card's own 保存 has
+ * already been pressed or will never be.
  */
 export function releaseKeys(state: StagedKeysState, route: string): void {
   const known = state.intents.get(route)
@@ -193,11 +146,6 @@ export function releaseKeys(state: StagedKeysState, route: string): void {
   known.releasedAt = Date.now()
 }
 
-/**
- * Record whether `route` was already declared when this card's drafts were
- * staged. Kept per session, so a list restaged after the drain retired its
- * intent does not ask twice.
- */
 export function markKeysRouteBaseline(state: StagedKeysState, route: string, declared: boolean): void {
   if (route.length === 0) return
   // The first successful answer belongs to the card's pre-save decision; later
@@ -213,24 +161,18 @@ export function markKeysRouteBaseline(state: StagedKeysState, route: string, dec
   if (state.draining) state.drainAgain = true
 }
 
-/** Mark a baseline read as in flight before issuing the pre-save request. */
 export function beginKeysRouteBaseline(state: StagedKeysState, route: string): boolean {
   if (!needsKeysRouteBaseline(state, route)) return false
   state.baselinePending.add(route)
   return true
 }
 
-/** Record a failed baseline read without allowing a later route state to replace it. */
 export function failKeysRouteBaseline(state: StagedKeysState, route: string): void {
   state.baselinePending.delete(route)
   if (!state.baseline.has(route)) state.baselineFailures.add(route)
   if (state.draining) state.drainAgain = true
 }
 
-/**
- * Whether `route` still needs its baseline read.
- * @returns True when the pane should ask the settings document.
- */
 export function needsKeysRouteBaseline(state: StagedKeysState, route: string): boolean {
   return route.length > 0
     && !state.baseline.has(route)
@@ -239,20 +181,12 @@ export function needsKeysRouteBaseline(state: StagedKeysState, route: string): b
 }
 
 /**
- * Write every held draft list whose route is now declared.
- *
- * Runs on the debounced scan, beside the headers drain, which is the only
- * place that already does wire work. Each intent lands in two phases — every
- * value first, then each row's protocol pin and switch-off — because the host
- * refuses to switch off the last enabled key, and a switch-off on the FIRST
- * key would race the second one's arrival. Which drafts have already landed
- * is remembered between passes, so a pass that fails half-way resumes without
- * re-adding what the host already stored.
- * @param state - the session's ledger.
- * @param api - the settings Remote the baseline reads ride.
- * @param client - the live key transport the writes ride.
- * @returns How many RELEASED intents are still waiting for their route, so the
- * caller keeps the scan coming while that is non-zero.
+ * Runs on the debounced scan, beside the headers drain, which is the only place that already does
+ * wire work. Each intent lands in two phases — every value first, then each row's protocol pin and
+ * switch-off — because the host refuses to switch off the last enabled key, and a switch-off on
+ * the FIRST key would race the second one's arrival. Which drafts have already landed is
+ * remembered between passes, so a pass that fails half-way resumes without re-adding what the host
+ * already stored. caller keeps the scan coming while that is non-zero.
  */
 export async function flushStagedKeys(
   state: StagedKeysState,
@@ -502,8 +436,6 @@ async function drainIntent(
   return false
 }
 
-/** How many held intents are released and therefore need the scan to keep
- * coming. */
 function waitingCount(state: StagedKeysState): number {
   let waiting = 0
   for (const intent of state.intents.values()) {
@@ -512,28 +444,19 @@ function waitingCount(state: StagedKeysState): number {
   return waiting
 }
 
-/** The working store one draft pane edits: a plain mutable box the client and
- * the pane both close over. */
 export interface DraftKeyStore {
   drafts: StagedKeyDraft[]
 }
 
-/** The repo's inline translator shape (see `KeyManager`). */
 type Translator = (key: string, params?: Record<string, string | number>) => string
 
-/** What a draft client needs besides the store it edits. */
 export interface DraftKeyClientDeps {
-  /** Copy for the one refusal the host would word itself on the edit card. */
   readonly t: Translator
-  /** Called with the complete list after every change. */
   readonly onChange: (drafts: readonly StagedKeyDraft[]) => void
 }
 
-/** The addresses a draft knows: none — the provider's own form fields carry
- * them, and the route does not exist to hold them yet. */
 const NO_ENDPOINTS: KeyState['endpoints'] = { openai: null, anthropic: null }
 
-/** The first free draft row name in the sequence `key-1`, `key-2`… */
 function nextDraftRef(drafts: readonly StagedKeyDraft[]): string {
   const taken = new Set(drafts.map(draft => draft.ref))
   for (let n = 1; n <= 999; n += 1) {
@@ -543,19 +466,7 @@ function nextDraftRef(drafts: readonly StagedKeyDraft[]): string {
   return `key-${Date.now()}`
 }
 
-/**
- * The {@link KeyManagerClient} the create card's list runs on: every op edits
- * the in-memory draft store and answers the whole list, so the card list the
- * user sees is the same machinery the edit card runs over the host. Only the
- * writes that need a route of their own (scope, endpoints, the merged-models
- * offer) are no-ops here — the card has no models to scope by and no route to
- * address.
- * @param store - the pane's working store, shared by identity.
- * @param deps - copy, and the change sink the pane stages through.
- * @returns the client, stable for as long as the store is.
- */
 export function createDraftKeyClient(store: DraftKeyStore, deps: DraftKeyClientDeps): KeyManagerClient {
-  /** The whole list, as the pane renders it. */
   const answer = (): KeyState => ({
     ok: true,
     route: '',
@@ -570,7 +481,6 @@ export function createDraftKeyClient(store: DraftKeyStore, deps: DraftKeyClientD
     endpoints: NO_ENDPOINTS,
   })
 
-  /** Adopt a change and report the list it produced. */
   const changed = (addedRef?: string): KeyAnswer => {
     deps.onChange(store.drafts)
     return { ...answer(), ...(addedRef === undefined ? {} : { addedRef }) }

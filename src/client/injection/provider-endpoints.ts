@@ -1,32 +1,16 @@
 /**
- * Provider-card layout and dual endpoints (user items 3, 4, 6, 7).
- *
- * The official card renders its route fields in a fixed order — display name,
- * base URL, API protocol — and offers a single base URL. This module reshapes
- * that card in place on every scan. It is idempotent, so a React re-render
- * self-heals on the next pass — the same pattern `hideOfficialReasoning` uses:
- *
- *   - **the fields are re-ordered** to display name → API protocol → base URL,
- *     so the protocol sits above the address it governs.
- *   - **the API protocol is picked from cards.** The official `<select>` is kept
- *     as the value the host reads, but it is hidden behind a row of plugin cards —
- *     one per protocol, the one in force highlighted — so every choice is visible
- *     without opening a dropdown (user item 1).
- *   - **the address is labelled by protocol family.** The official base-URL
- *     input is prefixed with "OpenAI"/"Anthropic" according to the protocol the
- *     card currently selects, seated immediately LEFT of the input on its own
- *     line — never stacked above it — so the tag reads as the field's prefix.
- *   - **extra endpoints can be added.** A grey "更多端点" text button directly
- *     under the API address — where the rows it reveals appear — opens one more
- *     address row for EVERY family the selected protocol does not serve
- *     (Anthropic under an OpenAI protocol, OpenAI under Anthropic). They persist
- *     to the route's `endpoints` in this plugin's key
- *     index, which is what a key pinned to that family signs against.
- *
- * The add card carries the same three fields, so the same decoration applies to
- * it — "添加供应商" is not left behind (user item 6).
- *
- * @module dsh-model-think-level/client/injection/provider-endpoints
+ * - **the fields are re-ordered** to display name → API protocol → base URL, so the protocol sits
+ * above the address it governs. - **the API protocol is picked from cards.** The official
+ * `<select>` is kept as the value the host reads, but it is hidden behind a row of plugin cards —
+ * one per protocol, the one in force highlighted — so every choice is visible without opening a
+ * dropdown (user item 1). - **the address is labelled by protocol family.** The official base-URL
+ * input is prefixed with "OpenAI"/"Anthropic" according to the protocol the card currently
+ * selects, seated immediately LEFT of the input on its own line — never stacked above it — so the
+ * tag reads as the field's prefix. - **extra endpoints can be added.** A grey "更多端点" text button
+ * directly under the API address — where the rows it reveals appear — opens one more address row
+ * for EVERY family the selected protocol does not serve (Anthropic under an OpenAI protocol,
+ * OpenAI under Anthropic). They persist to the route's `endpoints` in this plugin's key index,
+ * which is what a key pinned to that family signs against.
  */
 
 import { endpointFamilyOf, ENDPOINT_FAMILIES, type EndpointFamily as Family, type RouteProtocol } from '../../key-refs.js'
@@ -34,90 +18,41 @@ import { setHidden } from './dom.js'
 import { ENDPOINTS_CHANGED_EVENT, BALANCE_CHANGED_EVENT } from '../events.js'
 import { httpKeyManagerClient, type KeyManagerClient } from '../key-manager-client.js'
 
-/** The card-field label anchors this module needs, as the host spells them. */
 export interface EndpointLabels {
-  /** The provider-id field (names the route). */
   readonly routeId: readonly string[]
-  /** The display-name field. */
   readonly modelName: readonly string[]
-  /** The base-URL field. */
   readonly baseUrl: readonly string[]
-  /** The API-protocol field. */
   readonly apiProtocol: readonly string[]
 }
 
-/** The transport and copy an injection needs. */
 export interface EndpointDeps {
-  /** Transport; injectable for tests. */
   readonly client?: KeyManagerClient | undefined
-  /** Copy for the injected controls. */
   readonly t: (key: string, params?: Record<string, string | number>) => string
 }
 
-/**
- * The stored endpoint pair, one base URL per family. Always whole: the host
- * replaces the set on write, so every merge carries both sides.
- */
 interface StoredEndpoints {
   readonly openai: string
   readonly anthropic: string
 }
 
-/** Marks the container holding the extra address rows. */
 const EXTRA_ROWS_ATTR = 'data-bre-endpoint-rows'
-/** Marks one injected extra address row; the value is the family it serves. */
 const SECOND_ROW_ATTR = 'data-bre-endpoint-row'
-/**
- * Marks the balance row inside the same fold as the extra address rows.
- *
- * Deliberately NOT a {@link SECOND_ROW_ATTR}: that attribute keys a row to a
- * protocol family, and the balance URL serves no wire. Keeping it apart lets the
- * family logic above forget the balance row exists while the row still lives,
- * folds and hydrates with the rest.
- */
 const BALANCE_ROW_ATTR = 'data-bre-balance-row'
-/** Marks the family tag span. */
 const FAMILY_ATTR = 'data-bre-endpoint-family'
-/**
- * Marks whether the address beside that tag holds anything, so the stylesheet
- * can draw the family's dot solid once it does and hollow while it is still
- * being asked for. Cosmetic only: no behaviour reads it back.
- */
 const FILLED_ATTR = 'data-bre-endpoint-filled'
-/** Marks the address field whose tag shares a row with the input. */
 const ADDRESS_FIELD_ATTR = 'data-bre-endpoint-field'
-/** Marks the address field's own title inside that wrapper. */
 const ADDRESS_TITLE_ATTR = 'data-bre-endpoint-title'
-/** Marks the injected toggle button. */
 const TOGGLE_ATTR = 'data-bre-endpoint-toggle'
 const COUNT_ATTR = 'data-bre-endpoint-count'
-/** Marks a card whose field order was already enforced. */
 const ORDERED_ATTR = 'data-bre-field-order'
-/** Holds the family the main address field currently serves, on that field. */
 const ADDRESS_FAMILY_ATTR = 'data-bre-endpoint-serving'
-/** Marks a protocol select whose changes the card already follows. */
 const PROTOCOL_WATCH_ATTR = 'data-bre-protocol-watch'
-/**
- * The host's own address fields already listened to.
- *
- * Kept out of the DOM on purpose: marking the attribute would be a visible change
- * to a card this plugin otherwise leaves untouched.
- */
 const watchedAddresses = new WeakSet<HTMLElement>()
-/**
- * The provider route, published by the tab pass on the card row
- * (`src/client/injection/editor-tabs.ts` sets `data-bre-row-provider={route}`).
- * The edit card carries no provider-id field, so this is the only route it has.
- */
 const ROW_PROVIDER_ATTR = 'data-bre-row-provider'
-/** Marks the plugin-owned group that shows the API protocol as cards. */
 const PROTOCOL_CARDS_ATTR = 'data-bre-protocol-cards'
-/** Set on one card, holding the select value that card stands for. */
 const PROTOCOL_VALUE_ATTR = 'data-bre-protocol-value'
-/** Marks the host select the card group drives, and keeps out of sight. */
 const PROTOCOL_SOURCE_ATTR = 'data-bre-protocol-source'
 
-/** The first labelled input/select of a card, matched by label stem. */
 function controlByLabel(card: HTMLElement, labels: readonly string[]): HTMLElement | undefined {
   for (const label of labels) {
     const hit = Array.from(
@@ -128,11 +63,6 @@ function controlByLabel(card: HTMLElement, labels: readonly string[]): HTMLEleme
   return undefined
 }
 
-/**
- * The field wrapper of one labelled control: its `<label>` when the official
- * card wraps it, otherwise the control's parent. Used by the per-field
- * decorations, which only need somewhere local to seat their node.
- */
 function fieldGroupOf(card: HTMLElement, labels: readonly string[]): HTMLElement | undefined {
   const control = controlByLabel(card, labels)
   if (control === undefined) return undefined
@@ -141,17 +71,12 @@ function fieldGroupOf(card: HTMLElement, labels: readonly string[]): HTMLElement
   return control.parentElement ?? undefined
 }
 
-/**
- * The node that represents one control inside a shared container: the ancestor
- * that is a direct child of that container.
- */
 function groupWithin(control: HTMLElement, container: HTMLElement): HTMLElement | undefined {
   let at: HTMLElement | null = control
   while (at !== null && at.parentElement !== container) at = at.parentElement
   return at === null || at === container ? undefined : at
 }
 
-/** The three field groups, and the container whose children they all are. */
 interface FieldGroups {
   readonly container: HTMLElement
   readonly protocol: HTMLElement
@@ -159,13 +84,6 @@ interface FieldGroups {
   readonly name: HTMLElement | undefined
 }
 
-/**
- * Find the innermost container in which the protocol and base-URL controls are
- * represented by DIFFERENT child nodes. Walking outward from the protocol
- * control guarantees the container is the one holding the field wrappers — the
- * deepest common ancestor of the controls is the document, which would collapse
- * all three fields into one group and reorder nothing.
- */
 function fieldGroupsOf(
   nameControl: HTMLElement | undefined,
   protocolControl: HTMLElement,
@@ -183,14 +101,12 @@ function fieldGroupsOf(
   return undefined
 }
 
-/** The value of a labelled input/select, trimmed; '' when absent. */
 function valueByLabel(card: HTMLElement, labels: readonly string[]): string {
   const control = controlByLabel(card, labels)
   if (control instanceof HTMLSelectElement || control instanceof HTMLInputElement) return control.value.trim()
   return ''
 }
 
-/** The protocol the card selects, or undefined when it is not one the plugin knows. */
 function protocolOf(card: HTMLElement, labels: EndpointLabels): RouteProtocol | undefined {
   const value = valueByLabel(card, labels.apiProtocol)
   return value === 'anthropic-messages' || value === 'openai-completions' || value === 'openai-responses'
@@ -198,20 +114,11 @@ function protocolOf(card: HTMLElement, labels: EndpointLabels): RouteProtocol | 
     : undefined
 }
 
-/** The family of the protocol the card selects, or undefined while it is unknown. */
 function familyOf(card: HTMLElement, labels: EndpointLabels): Family | undefined {
   const protocol = protocolOf(card, labels)
   return protocol === undefined ? undefined : endpointFamilyOf(protocol)
 }
 
-/**
- * The route id the card holds.
- *
- * The EDIT card names no route in a field at all — its provider-id field only
- * exists on the create card — so the route is read from the row the editor sits
- * in, which the tab pass and the provider-card slot both publish. Falling back to
- * the create card's own field keeps the other form working.
- */
 function routeOf(card: HTMLElement, labels: EndpointLabels): string {
   const typed = valueByLabel(card, labels.routeId)
   if (typed.length > 0) return typed
@@ -220,21 +127,12 @@ function routeOf(card: HTMLElement, labels: EndpointLabels): string {
   return published.trim()
 }
 
-/** The family tag copy for one family. */
 function familyText(family: Family | undefined, t: EndpointDeps['t']): string {
   if (family === 'anthropic') return t('keysEndpointAnthropic')
   if (family === 'openai') return t('keysEndpointOpenAI')
   return ''
 }
 
-/**
- * Enforce display name → API protocol → base URL on one card.
- *
- * Moves the wrapper NODES rather than setting CSS `order`, so the order holds
- * whatever display the host uses. A card that omits one of them (the add card
- * may not offer a display name at all) still gets the pair it does have in the
- * right order. Idempotent: an already-ordered card costs a few index lookups.
- */
 function enforceFieldOrder(card: HTMLElement, labels: EndpointLabels): void {
   const nameControl = controlByLabel(card, labels.modelName)
   const protocolControl = controlByLabel(card, labels.apiProtocol)
@@ -262,12 +160,6 @@ function enforceFieldOrder(card: HTMLElement, labels: EndpointLabels): void {
   card.setAttribute(ORDERED_ATTR, '1')
 }
 
-/**
- * The node that renders an address field's TITLE text. The title sits beside the
- * control (the official card: `<span>API 地址</span><input>`), so it is whichever
- * child is neither the control nor this module's family tag. Reading the child
- * that HAS text keeps the walk harmless on wrappers that only hold the input.
- */
 function addressTitleOf(urlGroup: HTMLElement, control: HTMLElement): HTMLElement | undefined {
   for (const node of Array.from(urlGroup.children)) {
     if (node === control || node.contains(control)) continue
@@ -282,22 +174,14 @@ function addressTitleOf(urlGroup: HTMLElement, control: HTMLElement): HTMLElemen
 }
 
 /**
- * Mark the address field so the stylesheet can seat the family tag BESIDE the
- * input. The official field stacks title and control in a column flex box, so a
- * tag injected before the control lands on a line of its own above the input —
- * the stylesheet turns a marked wrapper into a two-column grid whose title keeps
- * the full width and whose tag and control share the address row.
- *
- * Marks are removed when there is no tag to place: a grid first column holding
- * only a hidden tag still indents the input by the column gap, which would make
- * a protocol the plugin cannot name look misaligned.
+ * Marks are removed when there is no tag to place: a grid first column holding only a hidden tag
+ * still indents the input by the column gap, which would make a protocol the plugin cannot name
+ * look misaligned.
  */
 /**
- * Say whether the address this tag names holds a value yet.
- *
- * The row keeps one word ("Anthropic") and the dot beside it carries the state:
- * solid once an address is stored, hollow while the field is still empty. It is
- * rewritten only when it changes, because the scan re-runs this on every pass.
+ * The row keeps one word ("Anthropic") and the dot beside it carries the state: solid once an
+ * address is stored, hollow while the field is still empty. It is rewritten only when it changes,
+ * because the scan re-runs this on every pass.
  */
 function markFilled(tag: HTMLElement, filled: boolean): void {
   const next = filled ? '1' : '0'
@@ -315,10 +199,6 @@ function markAddressRow(urlGroup: HTMLElement, control: HTMLElement, tagged: boo
   title?.setAttribute(ADDRESS_TITLE_ATTR, '1')
 }
 
-/**
- * Keep a family tag immediately before the base-URL control, reading the family
- * of the protocol the card currently selects, and lay it out on the input's left.
- */
 function decorateAddressLabel(card: HTMLElement, labels: EndpointLabels, t: EndpointDeps['t']): void {
   const control = controlByLabel(card, labels.baseUrl)
   if (control === undefined) return
@@ -354,13 +234,10 @@ function decorateAddressLabel(card: HTMLElement, labels: EndpointLabels, t: Endp
 }
 
 /**
- * Write a value into the host's select and let the host hear about it.
- *
- * The card's fields are controlled by React, which caches the value it last saw
- * on the node itself: assigning `select.value` refreshes that cache, so the
- * `change` that follows looks like no change at all and is dropped. The prototype
- * setter is used on purpose — it writes the DOM value and leaves the cache stale,
- * which is precisely the difference React reacts to.
+ * The card's fields are controlled by React, which caches the value it last saw on the node
+ * itself: assigning `select.value` refreshes that cache, so the `change` that follows looks like
+ * no change at all and is dropped. The prototype setter is used on purpose — it writes the DOM
+ * value and leaves the cache stale, which is precisely the difference React reacts to.
  */
 function writeSelect(select: HTMLSelectElement, value: string): void {
   const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
@@ -370,7 +247,6 @@ function writeSelect(select: HTMLSelectElement, value: string): void {
   select.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
-/** Highlight the card that stands for the value the select currently holds. */
 function syncProtocolSelection(select: HTMLSelectElement, cards: HTMLElement): void {
   for (const card of Array.from(cards.querySelectorAll<HTMLElement>(`[${PROTOCOL_VALUE_ATTR}]`))) {
     const selected = card.getAttribute(PROTOCOL_VALUE_ATTR) === select.value
@@ -381,7 +257,6 @@ function syncProtocolSelection(select: HTMLSelectElement, cards: HTMLElement): v
   }
 }
 
-/** Whether the cards already mirror the select's options exactly. */
 function cardsMatch(select: HTMLSelectElement, cards: HTMLElement, deps: EndpointDeps): boolean {
   const rendered = Array.from(cards.querySelectorAll<HTMLElement>(`[${PROTOCOL_VALUE_ATTR}]`))
   const options = Array.from(select.options).filter(option => option.value.length > 0)
@@ -399,7 +274,6 @@ function cardsMatch(select: HTMLSelectElement, cards: HTMLElement, deps: Endpoin
   })
 }
 
-/** The short name a protocol's card carries; unknown protocols keep the host's text. */
 function protocolShortText(value: string, hostText: string, t: EndpointDeps['t']): string {
   if (value === 'openai-completions') return t('keysProtocolShortChat')
   if (value === 'openai-responses') return t('keysProtocolShortResponses')
@@ -407,7 +281,6 @@ function protocolShortText(value: string, hostText: string, t: EndpointDeps['t']
   return hostText
 }
 
-/** Fill the group with one card per selectable option of the select. */
 function fillProtocolCards(select: HTMLSelectElement, cards: HTMLElement, deps: EndpointDeps): void {
   cards.replaceChildren()
   for (const option of Array.from(select.options)) {
@@ -432,15 +305,6 @@ function fillProtocolCards(select: HTMLSelectElement, cards: HTMLElement, deps: 
   }
 }
 
-/**
- * Show the API protocol as cards: one per protocol the host offers, the one in
- * force highlighted, so the whole choice is visible at once and the control reads
- * as a picker rather than as a dropdown (user item 1).
- *
- * The host's own `<select>` stays in the DOM and stays the source of truth — the
- * host reads it when saving, this module reads the family from it, and the cards
- * write to it — but it is kept out of sight behind the group.
- */
 function decorateProtocolCards(card: HTMLElement, labels: EndpointLabels, deps: EndpointDeps): void {
   const control = controlByLabel(card, labels.apiProtocol)
   if (!(control instanceof HTMLSelectElement)) return
@@ -499,12 +363,10 @@ function decorateProtocolCards(card: HTMLElement, labels: EndpointLabels, deps: 
 }
 
 /**
- * The folded-address tally now rides the link instead of sitting beside it.
- *
- * It used to be its own span between "API 地址" and "更多端点", so unfolding the
- * rows deleted a text run in the label's inline-flex line and dragged the link
- * sideways by the tally's width. The same sentence is a tooltip on the link now:
- * the line never reflows, and the count stays one hover away.
+ * The folded-address tally now rides the link instead of sitting beside it. It used to be its own
+ * span between "API 地址" and "更多端点", so unfolding the rows deleted a text run in the label's
+ * inline-flex line and dragged the link sideways by the tally's width. The same sentence is a
+ * tooltip on the link now: the line never reflows, and the count stays one hover away.
  */
 function syncEndpointTally(
   rows: HTMLElement | null,
@@ -522,14 +384,6 @@ function syncEndpointTally(
   if (button.getAttribute('title') !== text) button.setAttribute('title', text)
 }
 
-/**
- * Ensure the "更多端点" toggle rides the API ADDRESS field's own label line, right
- * after the label text (user item 4). The official label is an inline-flex box, so
- * joining its children puts the link on the same line as "API 地址" with the host's
- * own gap between them; the row it opens still appears directly under the field.
- * Clicking it flips the injected second row, which is a plugin node, so its own
- * state is the source of truth for its visibility.
- */
 function decorateToggle(card: HTMLElement, labels: EndpointLabels, deps: EndpointDeps): void {
   const existing = card.querySelector<HTMLButtonElement>(`[${TOGGLE_ATTR}]`)
   // A card without a protocol field is not one of these provider cards at all:
@@ -591,35 +445,17 @@ function decorateToggle(card: HTMLElement, labels: EndpointLabels, deps: Endpoin
   rewrite(button)
 }
 
-/**
- * Per-row ticket, so only the newest hydration pass may write the second address.
- *
- * The stored pair is always read from the host (a cache here went stale and merged
- * one family's URL into the other), but overlapping reads still finish out of order:
- * without a ticket a slow answer can overwrite the value a newer pass just showed.
- */
 const hydrateTickets = new WeakMap<HTMLElement, number>()
-/**
- * How often a visible second-address row may be re-read by the scan pass.
- *
- * The scan re-runs the decoration constantly (every debounced mutation burst),
- * and each hydrate is a GET on the key route — unthrottled, a settings page
- * left open floods the host with identical reads.
- */
 const HYDRATE_MIN_INTERVAL_MS = 1_000
 /**
- * When each row was last read, so the scan pass cannot flood the key route.
- * The epoch rides along: a successful write bumps it (see {@link announceEndpoints}),
- * and a row whose last read predates the bump is read again immediately — the
- * post-write repaint must not wait out the interval.
+ * When each row was last read, so the scan pass cannot flood the key route. The epoch rides along:
+ * a successful write bumps it (see {@link announceEndpoints}), and a row whose last read predates
+ * the bump is read again immediately — the post-write repaint must not wait out the interval.
  */
 const hydrateReads = new WeakMap<HTMLElement, { at: number; epoch: number }>()
-/** Bumped by every endpoints write, invalidating the rows' read stamps. */
 let endpointsEpoch = 0
-/** Serialize whole-pair read/merge/write operations for each route. */
 const endpointUpdates = new Map<string, Promise<unknown>>()
 
-/** Tell every listener the route's addresses just moved. */
 function announceEndpoints(route: string, endpoints: { openai: string | null; anthropic: string | null }): void {
   // A write changed what every row of this route shows: the next decoration
   // pass may read past the throttle (see hydrateReads).
@@ -636,7 +472,6 @@ function announceEndpoints(route: string, endpoints: { openai: string | null; an
   )
 }
 
-/** Tell every listener the route's balance endpoint just moved. */
 function announceBalance(route: string, endpoint: string): void {
   // The provider row's chip reads this URL through the host; a write must not
   // wait out the chip's refresh window to disappear or appear.
@@ -647,32 +482,17 @@ function announceBalance(route: string, endpoint: string): void {
   )
 }
 
-/** The family one extra row serves, from the attribute that keys it. */
 function familyOfRow(row: HTMLElement): Family | undefined {
   const value = row.getAttribute(SECOND_ROW_ATTR)
   return value === 'openai' || value === 'anthropic' ? value : undefined
 }
 
-/** Hydrate every extra row of a card, one stored pair per read. */
 async function hydrateRows(rows: HTMLElement, route: string, deps: EndpointDeps, card: HTMLElement, labels: EndpointLabels): Promise<void> {
   for (const row of Array.from(rows.querySelectorAll<HTMLElement>(`[${SECOND_ROW_ATTR}], [${BALANCE_ROW_ATTR}]`))) {
     await hydrate(row, route, deps, card, labels)
   }
 }
 
-/**
- * Fill one extra row's input from the route's stored endpoints.
- *
- * The row names its family by attribute, but that label can change under a
- * read: a protocol switch re-keys the rows, and writing the old answer under
- * the new label would put an address under the wrong name. The family is
- * therefore re-read after the host answers, and a row whose label moved waits
- * for its own newer pass. The same reason makes a late answer harmful, so only
- * the LATEST pass may write.
- *
- * The balance row shares this pass but not the store: its URL answers the
- * route's `balances` entry, and no family re-key can move it.
- */
 async function hydrate(
   row: HTMLElement,
   route: string,
@@ -707,10 +527,8 @@ async function hydrate(
 }
 
 /**
- * Fill the balance row's input from the route's `balances` entry.
- *
- * Same ticket discipline as the family rows: a slow answer must not overwrite
- * the value a newer pass — or the user's typing — has just put there.
+ * Same ticket discipline as the family rows: a slow answer must not overwrite the value a newer
+ * pass — or the user's typing — has just put there.
  */
 async function hydrateBalance(
   row: HTMLElement,
@@ -734,29 +552,16 @@ async function hydrateBalance(
 }
 
 /**
- * File the address the card ALREADY shows under the family its protocol names.
- *
- * The key picker offers a family only when the route holds an address for it, and
- * that address lives in the plugin's `endpoints` pair — but the card's own field
- * belongs to the host. A provider set up by typing straight into that field
- * therefore had nothing filed, so its keys were offered no protocol of the very
- * family the provider serves (user report: an Anthropic provider with its address
- * filled offered no Anthropic protocol to pick). Learning what the field shows
- * repairs those routes without retyping anything.
- *
- * Only an EMPTY side is filled. The pair is the plugin's own routing data and may
- * deliberately hold a different URL for the same family, so an address that is
- * already stored is never overwritten here; the second row is how that value is
- * changed.
- * @param card - the provider card.
- * @param labels - the host's resolved label anchors.
- * @param deps - the transport and copy.
- * @param route - the route the card edits.
- * @param family - the family the card's protocol currently names.
- * @param stored - the pair just read from the store.
- * @param overwrite - `true` for an edit the user made in that field (the value IS
- *   the address now, even if one was stored); `false` for the pass that only
- *   repairs a family the store never learned about.
+ * The key picker offers a family only when the route holds an address for it, and that address
+ * lives in the plugin's `endpoints` pair — but the card's own field belongs to the host. A
+ * provider set up by typing straight into that field therefore had nothing filed, so its keys were
+ * offered no protocol of the very family the provider serves (user report: an Anthropic provider
+ * with its address filled offered no Anthropic protocol to pick). Learning what the field shows
+ * repairs those routes without retyping anything. Only an EMPTY side is filled. The pair is the
+ * plugin's own routing data and may deliberately hold a different URL for the same family, so an
+ * address that is already stored is never overwritten here; the second row is how that value is
+ * changed. the address now, even if one was stored); `false` for the pass that only repairs a
+ * family the store never learned about.
  */
 async function adoptVisibleAddress(
   card: HTMLElement,
@@ -789,9 +594,8 @@ async function adoptVisibleAddress(
 }
 
 /**
- * The extra address rows: one per family the main field does NOT serve,
- * persisted to the route's `endpoints`. Created collapsed inside one container;
- * the toggle reveals the whole block.
+ * The extra address rows: one per family the main field does NOT serve, persisted to the route's
+ * `endpoints`. Created collapsed inside one container; the toggle reveals the whole block.
  */
 function decorateExtraRows(
   card: HTMLElement,
@@ -875,11 +679,6 @@ function decorateExtraRows(
   }
 }
 
-/**
- * One extra address row for one family: the family tag, the input, and the
- * change handler that files the value under the family this ROW names — every
- * other side of the stored set carries over untouched.
- */
 function createExtraRow(
   card: HTMLElement,
   labels: EndpointLabels,
@@ -938,15 +737,9 @@ function createExtraRow(
 }
 
 /**
- * The balance endpoint row: one more row in the same fold as the extra address
- * rows, labelled 余额. It is not a request endpoint and names no protocol
- * family, so it never takes part in the address swap; it only carries the URL
- * the host queries for this provider's remaining balance.
- *
- * The row is omitted entirely while the card has no route yet (the add card):
- * the URL is stored per route, so a field there could not be filed anywhere.
- * Once the route exists the row joins the fold, so a provider without a balance
- * endpoint simply leaves it empty and shows no balance on its row.
+ * The balance endpoint row: one more row in the same fold as the extra address rows, labelled 余额.
+ * It is not a request endpoint and names no protocol family, so it never takes part in the address
+ * swap; it only carries the URL the host queries for this provider's remaining balance.
  */
 function decorateBalanceRow(card: HTMLElement, labels: EndpointLabels, deps: EndpointDeps): void {
   const rows = card.querySelector<HTMLElement>(`[${EXTRA_ROWS_ATTR}]`)
@@ -973,11 +766,6 @@ function decorateBalanceRow(card: HTMLElement, labels: EndpointLabels, deps: End
   }
 }
 
-/**
- * One balance row: the 余额 tag, the URL input, and the change handler that
- * stores the URL under the route this card edits. Every other side of the
- * index — keys, addresses, aliases — carries over untouched.
- */
 function createBalanceRow(
   card: HTMLElement,
   labels: EndpointLabels,
@@ -1024,19 +812,12 @@ function createBalanceRow(
 }
 
 /**
- * Swap the address the card presents when the protocol crosses families.
- *
- * The host keeps ONE base URL per route, so the field cannot show several
- * addresses at once: the plugin's `endpoints` set is the only place they all
- * survive. On a crossing the value the field holds is filed under the family
- * being LEFT (only when the user changed it — otherwise the store already has
- * it), and the field then presents the family being ENTERED, blank when that
- * family has no address yet so the user can type the one that protocol needs.
- * The extra rows are outside this swap: each keeps the family it already
- * serves, whatever the main field now presents.
- *
- * Every merge reads the store first. Merging against a cached set is what made
- * an earlier build mirror one URL into both families.
+ * The host keeps ONE base URL per route, so the field cannot show several addresses at once: the
+ * plugin's `endpoints` set is the only place they all survive. On a crossing the value the field
+ * holds is filed under the family being LEFT (only when the user changed it — otherwise the store
+ * already has it), and the field then presents the family being ENTERED, blank when that family
+ * has no address yet so the user can type the one that protocol needs. The extra rows are outside
+ * this swap: each keeps the family it already serves, whatever the main field now presents.
  */
 async function swapFamilyAddress(
   card: HTMLElement,
@@ -1081,15 +862,6 @@ async function swapFamilyAddress(
   decorateExtraRows(card, labels, deps)
 }
 
-/**
- * Store a route's addresses and publish the result.
- *
- * All sides always travel together: a write that carried only the field the
- * user touched would blank the others. Every caller merges with what the store
- * holds first, and this is the single place that records and announces the
- * outcome.
- * @returns the stored set, or undefined when the write was refused.
- */
 async function updateEndpoints(
   route: string,
   client: KeyManagerClient,
@@ -1121,16 +893,6 @@ async function updateEndpoints(
   }
 }
 
-/**
- * The route's stored addresses, straight from the host.
- *
- * No cache: every caller merges one family's URL with the other families', so
- * every other side has to be what the store really holds. A cached set went
- * stale after a write from another card or window and merged one family's URL
- * into BOTH sides, which also made the key picker offer a family whose address
- * was already cleared.
- * @returns the set, or undefined when the read was refused.
- */
 async function readEndpoints(
   route: string,
   client: KeyManagerClient,
@@ -1155,12 +917,6 @@ async function readEndpoints(
   }
 }
 
-/**
- * Follow the protocol a card selects: relabel the address block for the family it
- * now names and, when the family changed, move the addresses with it (user: the
- * address below the protocol has to change with the protocol, not on the next
- * tab switch).
- */
 function followProtocolFamily(card: HTMLElement, labels: EndpointLabels, deps: EndpointDeps): void {
   const urlGroup = fieldGroupOf(card, labels.baseUrl)
   const next = familyOf(card, labels)
@@ -1175,13 +931,6 @@ function followProtocolFamily(card: HTMLElement, labels: EndpointLabels, deps: E
   void swapFamilyAddress(card, labels, deps, previous, next)
 }
 
-/**
- * Reshape one provider card: field order, protocol cards, address label, the
- * 更多端点 toggle and the extra endpoint rows. Safe to call on every scan.
- * @param card - the official card element.
- * @param labels - the host's resolved label anchors.
- * @param deps - the transport and copy.
- */
 export function decorateProviderCard(card: HTMLElement, labels: EndpointLabels, deps: EndpointDeps): void {
   enforceFieldOrder(card, labels)
   decorateProtocolCards(card, labels, deps)
@@ -1220,8 +969,8 @@ export function decorateProviderCard(card: HTMLElement, labels: EndpointLabels, 
 }
 
 /**
- * Hand the protocol selects back to the host (called on teardown): a hidden select
- * is this module's doing, so it must not outlive the module.
+ * Hand the protocol selects back to the host (called on teardown): a hidden select is this
+ * module's doing, so it must not outlive the module.
  */
 export function forgetEndpointCache(): void {
   for (const select of Array.from(document.querySelectorAll<HTMLSelectElement>(`select[${PROTOCOL_SOURCE_ATTR}]`))) {
@@ -1230,13 +979,6 @@ export function forgetEndpointCache(): void {
   }
 }
 
-/**
- * Hand the provider cards back to the host entirely (called on teardown): every
- * node and attribute this module injected — the hidden protocol selects, the
- * protocol card groups, the family tags, the 更多端点 toggle and the extra
- * address rows — comes out, so a disabled plugin leaves the official card
- * exactly as the page built it.
- */
 export function teardownProviderEndpoints(): void {
   forgetEndpointCache()
   for (const node of Array.from(document.querySelectorAll<HTMLElement>(

@@ -1,35 +1,21 @@
 /**
- * The composer model menu injection: the reasoning-effort slider AND the model
- * search box, both mounted inside the OFFICIAL model menu opened from the
- * bottom-right seat. The official menu body remains host-owned apart from the
- * replicated rows; its trigger keeps its own children and receives only a
- * provider prefix through a plugin-owned data attribute.
- *
- * This module is the single place that decides which pane the menu is showing,
- * where each foreign body sits, and when each one retires. The pane probes look
- * alike but answer different questions, and must NOT be merged:
- *
- *   - the surface probe — `role="group"` — asks "did the popover OPEN in the
- *     model list pane?". Upstream sets the surface role from the pane it shows
- *     (`role: pane === "model" ? "group" : "menu"`) and opens straight into the
- *     list whenever it cannot name the session's current model
- *     (`currentChoice === void 0`). That is the HISTORICAL-session shape — the
- *     saved selection no longer resolves in today's catalog, or the session's
- *     projection had not landed when the popover was first opened. This plugin
- *     owns that pane too, so those sessions get the replica switcher instead of
- *     the bare official list they used to be left with.
- *   - the slider's retire probe — `[role="menuitemradio"]` outside our own
- *     wrapper — asks "did the official drill-in replace my replica body?". It
- *     only governs surfaces that still carry `role="menu"` (the root pane and
- *     the effort pane on kernels that keep one role for every pane).
- *   - the search's probe — `section[role="group"]` — asks "is there a
- *     filterable model list here?". The effort pane has no groups, so a
- *     role-based probe would mount a search box over a list it cannot filter.
- *     It is skipped entirely on a surface upstream opened in its model-list
- *     pane: that pane already carries the host's own search row, so a second
- *     box would only duplicate it (and filter a list the replica replaced).
- *
- * @module dsh-model-think-level/client/injection/composer-menu
+ * This module is the single place that decides which pane the menu is showing, where each foreign
+ * body sits, and when each one retires. The pane probes look alike but answer different questions,
+ * and must NOT be merged: - the surface probe — `role="group"` — asks "did the popover OPEN in the
+ * model list pane?". Upstream sets the surface role from the pane it shows (`role: pane ===
+ * "model" ? "group" : "menu"`) and opens straight into the list whenever it cannot name the
+ * session's current model (`currentChoice === void 0`). That is the HISTORICAL-session shape — the
+ * saved selection no longer resolves in today's catalog, or the session's projection had not
+ * landed when the popover was first opened. This plugin owns that pane too, so those sessions get
+ * the replica switcher instead of the bare official list they used to be left with. - the slider's
+ * retire probe — `[role="menuitemradio"]` outside our own wrapper — asks "did the official
+ * drill-in replace my replica body?". It only governs surfaces that still carry `role="menu"` (the
+ * root pane and the effort pane on kernels that keep one role for every pane). - the search's
+ * probe — `section[role="group"]` — asks "is there a filterable model list here?". The effort pane
+ * has no groups, so a role-based probe would mount a search box over a list it cannot filter. It
+ * is skipped entirely on a surface upstream opened in its model-list pane: that pane already
+ * carries the host's own search row, so a second box would only duplicate it (and filter a list
+ * the replica replaced).
  */
 
 import { createElement } from 'react'
@@ -44,56 +30,29 @@ import type { ModelDirectoryLike } from '../types.js'
 import { EffortBoundary, mountReact, unmountReact, type ForeignMount } from './mount.js'
 import { isDrilledModelPane } from './model-menu.js'
 
-/** Everything the composer injection needs from its host. */
 export interface ComposerMenuDeps {
-  /** The official menu element, or undefined while it is closed. */
   menuOf: () => HTMLElement | undefined
-  /** The official model trigger, present even while the menu is closed. */
   triggerOf: () => HTMLElement | undefined
-  /** The plugin's locale-bound translator. */
   t: Translate
-  /** Wrap a subtree so it re-translates on a language switch. */
   refreshed: (children: () => ReactNode) => ReactNode
   /** Whether the composer slider preference is on. */
   sliderEnabled: () => boolean
-  /** The current session's model directory, or undefined in the boot window. */
   directory: () => ModelDirectoryLike | undefined
-  /** Saved input declarations, independent of the host catalog projection. */
   configuredInputs?: ConfiguredInputs
 }
 
-/** The composer injection's face: one reconcile per scan, one dispose per fiber. */
 export interface ComposerMenuInjection {
-  /** Mount/reposition/retire both foreign roots (idempotent, mutation-cheap). */
   reconcile: () => void
-  /** Unmount both roots; the fiber is going away. */
   dispose: () => void
 }
 
 /**
- * Re-run the official placement inside the CURRENT frame.
- *
- * The card anchors itself in a layout effect (ModelSelect.tsx:163-188) that
- * runs BEFORE this module's MutationObserver injection, so its `top` is
- * computed from the PRE-injection height: the slider replica is still shown
- * and the search box not yet mounted, which floated the card ~56px above the
- * trigger. Both edits are done synchronously by the callers (the injected
- * roots commit inside `flushSync`, the replica is hidden inline), so this
- * flushSync-wrapped `resize` lets the official `place()` re-measure and commit
- * BEFORE the browser paints — no intermediate frame is ever shown. Waiting for
- * a later frame (the previous implementation) is exactly what made the menu
- * visibly jump.
- *
- * Only the official effect ever writes the card's position: this module still
- * adds no class and no inline style of its own.
- *
- * COUPLING (deliberate, and the reason there is no geometry code here): this
- * works only because the official card re-runs its `place()` on a window
- * `resize` and commits the result through React state. A kernel that switches
- * to `requestAnimationFrame` placement or writes the position outside React
- * would leave this a no-op — the menu would keep the pre-injection `top`
- * instead of jumping, i.e. it would degrade back to the mis-anchored (not
- * broken) state the earlier fixes describe, never to a crash.
+ * COUPLING (deliberate, and the reason there is no geometry code here): this works only because
+ * the official card re-runs its `place()` on a window `resize` and commits the result through
+ * React state. A kernel that switches to `requestAnimationFrame` placement or writes the position
+ * outside React would leave this a no-op — the menu would keep the pre-injection `top` instead of
+ * jumping, i.e. it would degrade back to the mis-anchored (not broken) state the earlier fixes
+ * describe, never to a crash.
  */
 const rePlaceInFrame = (): void => {
   flushSync(() => { window.dispatchEvent(new Event('resize')) })
@@ -127,7 +86,6 @@ export function createComposerMenu(deps: ComposerMenuDeps): ComposerMenuInjectio
     decoratedTrigger = undefined
   }
 
-  /** Update the provider prefix without changing the host-owned trigger children. */
   const updateTriggerDecoration = (): void => {
     const trigger = triggerOf()
     if (decoratedTrigger !== undefined && decoratedTrigger !== trigger) {
@@ -149,7 +107,6 @@ export function createComposerMenu(deps: ComposerMenuDeps): ComposerMenuInjectio
     decoratedTrigger = trigger
   }
 
-  /** Follow whichever session directory the official composer currently owns. */
   const syncTriggerDirectory = (): void => {
     const next = directory()
     if (next !== triggerDirectory) {
@@ -167,15 +124,13 @@ export function createComposerMenu(deps: ComposerMenuDeps): ComposerMenuInjectio
   }
 
   /**
-   * The official children this module hid while it owned the popover surface,
-   * with the inline `display` each of them had before. Restoring the RECORDED
-   * value (instead of a bare `''`) keeps a host-owned inline display intact,
-   * and keeping the record per node makes the hide/restore cycle idempotent
-   * across the many reconcile passes an open menu receives.
+   * The official children this module hid while it owned the popover surface, with the inline
+   * `display` each of them had before. Restoring the RECORDED value (instead of a bare `''`) keeps
+   * a host-owned inline display intact, and keeping the record per node makes the hide/restore
+   * cycle idempotent across the many reconcile passes an open menu receives.
    */
   const hidOfficial = new Map<HTMLElement, string>()
 
-  /** Put back every official child this module hid (idempotent). */
   const restoreOfficialBody = (): void => {
     for (const [node, display] of hidOfficial) node.style.display = display
     hidOfficial.clear()
@@ -188,18 +143,13 @@ export function createComposerMenu(deps: ComposerMenuDeps): ComposerMenuInjectio
   }
 
   /**
-   * Whether a child of the surface is the shell's MATERIAL layer rather than
-   * pane content.
-   *
-   * `MenuSurface` renders the popover's fill and backdrop blur into an
-   * `aria-hidden="true"`, empty FIRST child (its `--dsw-menu-surface-fill`
-   * background plus `backdrop-filter: var(--dsw-menu-backdrop-filter)`, both
-   * behind `z-index: -1`). It is chrome, not body: taking it down with the
-   * official list leaves a popover with NO background at all — the chat behind
-   * it reads straight through the panel, because the fill itself is only ~58%
-   * opaque and the blur is what makes it look solid. Structure is the identity
-   * here (the class name is a CSS-module hash), and an empty `aria-hidden`
-   * element is exactly what the shell paints into.
+   * `MenuSurface` renders the popover's fill and backdrop blur into an `aria-hidden="true"`, empty
+   * FIRST child (its `--dsw-menu-surface-fill` background plus `backdrop-filter:
+   * var(--dsw-menu-backdrop-filter)`, both behind `z-index: -1`). It is chrome, not body: taking
+   * it down with the official list leaves a popover with NO background at all — the chat behind it
+   * reads straight through the panel, because the fill itself is only ~58% opaque and the blur is
+   * what makes it look solid. Structure is the identity here (the class name is a CSS-module
+   * hash), and an empty `aria-hidden` element is exactly what the shell paints into.
    */
   const isSurfaceMaterial = (el: HTMLElement): boolean => {
     if (el.getAttribute('aria-hidden') !== 'true') return false
@@ -208,18 +158,9 @@ export function createComposerMenu(deps: ComposerMenuDeps): ComposerMenuInjectio
   }
 
   /**
-   * Hide the official pane body a surface this plugin took over would duplicate.
-   *
-   * Upstream renders the whole model list — its own search row, load notices
-   * and the provider `section[role="group"]` blocks — into the SAME popover
-   * that hosts the replica. When upstream opens in that pane (a HISTORICAL
-   * session, see {@link isDrilledModelPane}), the replica's two rows ARE the
-   * switcher, so the list behind them is hidden rather than shown twice.
-   *
-   * Node identity is what gets recorded, because a React re-render replaces
-   * these children: disconnected records are pruned first, and the fresh nodes
-   * are hidden by the next pass (every re-render is a DOM mutation, and every
-   * mutation re-enters this module).
+   * Node identity is what gets recorded, because a React re-render replaces these children:
+   * disconnected records are pruned first, and the fresh nodes are hidden by the next pass (every
+   * re-render is a DOM mutation, and every mutation re-enters this module).
    */
   const hideOfficialBody = (menu: HTMLElement, wrapper: HTMLElement): void => {
     for (const node of Array.from(hidOfficial.keys())) {
@@ -254,15 +195,11 @@ export function createComposerMenu(deps: ComposerMenuDeps): ComposerMenuInjectio
   }
 
   /**
-   * Reconcile the search box into the official model menu (idempotent).
-   *
-   * Deliberately NO class on the menu and NO width/height of our own: the
-   * official card measures itself in a layout effect whose deps
-   * ([open, pane, state], ModelSelect.tsx:163-188) a later injection cannot
-   * invalidate, so any resize from here would leave the card anchored to its
-   * pre-injection height (and no longer right-aligned with its trigger). The
-   * official box already caps itself (max-height) and scrolls its groups
-   * container, so it needs no help.
+   * Deliberately NO class on the menu and NO width/height of our own: the official card measures
+   * itself in a layout effect whose deps ([open, pane, state], ModelSelect.tsx:163-188) a later
+   * injection cannot invalidate, so any resize from here would leave the card anchored to its
+   * pre-injection height (and no longer right-aligned with its trigger). The official box already
+   * caps itself (max-height) and scrolls its groups container, so it needs no help.
    */
   const reconcileSearch = (menu: HTMLElement): void => {
     // Positioned from STRUCTURE, not class names: the group sections' parent
@@ -302,7 +239,6 @@ export function createComposerMenu(deps: ComposerMenuDeps): ComposerMenuInjectio
     }
   }
 
-  /** Reconcile the slider into the official model menu (idempotent). */
   const reconcileSliderInto = (menu: HTMLElement): void => {
     if (!sliderEnabled()) {
       unmountReact(sliderMount)

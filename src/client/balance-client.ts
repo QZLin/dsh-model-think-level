@@ -1,42 +1,27 @@
 /**
- * The browser half's client for one provider's balance.
- *
- * The request itself is host-side ({@link BALANCE_PATH}): the balance URL is a
- * third-party origin that the page could not read through CORS, and the call is
- * signed with a key only the host can resolve. This module only carries the
- * route name and the host's answer.
- *
- * `configured: false` is a SUCCESS: it means the provider has no balance
- * endpoint, which is the normal state for most routes and the reason no chip is
- * painted. A refusal (`ok: false`) is kept separate so a broken endpoint never
- * reads as "never configured" and the next scan can try again.
- *
- * @module dsh-model-think-level/client/balance-client
+ * The request itself is host-side ({@link BALANCE_PATH}): the balance URL is a third-party origin
+ * that the page could not read through CORS, and the call is signed with a key only the host can
+ * resolve. This module only carries the route name and the host's answer. `configured: false` is a
+ * SUCCESS: it means the provider has no balance endpoint, which is the normal state for most
+ * routes and the reason no chip is painted. A refusal (`ok: false`) is kept separate so a broken
+ * endpoint never reads as "never configured" and the next scan can try again.
  */
 
 import { BALANCE_PATH } from '../constants.js'
 import { isRecord } from '../shared.js'
 
-/** The host's answer for one route. */
 export interface ProviderBalanceAnswer {
   readonly ok: boolean
-  /** False when the route has no balance endpoint at all. */
   readonly configured?: boolean
-  /** The parsed amount, when the endpoint answered one. */
   readonly amount?: number
-  /** ISO code or symbol the endpoint named. */
   readonly currency?: string
-  /** The host's wording when the read failed. */
   readonly error?: string
 }
 
-/** The transport, injectable so the row can be tested without a host. */
 export interface BalanceClient {
-  /** Read one route's balance from the host. */
   read(route: string): Promise<ProviderBalanceAnswer>
 }
 
-/** Read one route's balance from the host's route. */
 async function readBalance(route: string): Promise<ProviderBalanceAnswer> {
   try {
     const response = await fetch(
@@ -83,5 +68,4 @@ async function readBalance(route: string): Promise<ProviderBalanceAnswer> {
   }
 }
 
-/** The live client: same-origin fetch against the host's balance route. */
 export const httpBalanceClient: BalanceClient = { read: readBalance }

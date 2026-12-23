@@ -1,29 +1,20 @@
 /**
- * The knowledge-base auto-fill: build the settings patch that declares
- * `reasoningEfforts` -- and, unless declined, the input-modality declaration --
- * on every undeclared model of a providers dict.
- *
- * Shared by BOTH halves on purpose. The host builds its boot fill with it, and
- * the browser half builds the very same patch from its own read, so one
- * suggestion can never produce two different documents. Pure data logic: no
- * harness package, no node or DOM API.
- *
- * @module dsh-model-think-level/autofill
+ * Shared by BOTH halves on purpose. The host builds its boot fill with it, and the browser half
+ * builds the very same patch from its own read, so one suggestion can never produce two different
+ * documents. Pure data logic: no harness package, no node or DOM API.
  */
 
 import { AUTOFILL_MARKER, INPUT_IMAGE_GEN_MARKER, INPUT_UNSET_MARKER, UNSET_MARKER } from './constants.js'
 import { isSelfHostedRelay, NEW_COMPAT_KEYS, stripForeignCompat, suggestEfforts } from './knowledge.js'
 import { isRecord, routeFactsOf } from './shared.js'
 
-/** A JSON object patch. */
 type JsonObject = Record<string, unknown>
 
 /**
- * Whether a model row carries an input-modality answer the document already
- * holds: the chat-input declaration, its deliberate-unset marker, or the
- * image-generation marker (生图) — all three record a decision the fill must
- * never read back as a gap. An absent key and an empty array both read as "no
- * answer here" -- mirroring how llm-pi-ai's own resolution treats them.
+ * Whether a model row carries an input-modality answer the document already holds: the chat-input
+ * declaration, its deliberate-unset marker, or the image-generation marker (生图) — all three record
+ * a decision the fill must never read back as a gap. An absent key and an empty array both read as
+ * "no answer here" -- mirroring how llm-pi-ai's own resolution treats them.
  */
 function declaresInput(model: JsonObject): boolean {
   const input = model['input']
@@ -31,17 +22,6 @@ function declaresInput(model: JsonObject): boolean {
   return model[INPUT_UNSET_MARKER] === true || model[INPUT_IMAGE_GEN_MARKER] === true
 }
 
-/**
- * Build a patch that adds reasoningEfforts -- and, unless declined, the
- * input-modality declaration -- to every undeclared model of the given
- * routes, from the knowledge base / protocol inference. Returns the partial
- * providers patch, or undefined when nothing needs filling.
- * @param providers - the resolved providers dict.
- * @param routeFilter - optional route filter (defaults to all routes).
- * @param options - fill switches; both default on.
- * @param revision - settings revision this read is based on; recorded as the
- *   provenance marker of every ladder filled here (see {@link AUTOFILL_MARKER}).
- */
 export function buildAutofillPatch(
   providers: unknown,
   routeFilter: (route: string) => boolean = () => true,
@@ -157,22 +137,11 @@ export function buildAutofillPatch(
 }
 
 /**
- * Build the protocol-mismatch cleanup patch (the compat guard): every model
- * row -- and the route-level compat block -- whose compat carries a switch its
- * route's wire protocol does not take loses exactly those keys.
- *
- * This is the repair for a protocol switched after the switches were written:
- * openai-completions → openai-responses leaves `supportsReasoningEffort` on
- * every model, and the kernel then refuses each of them at catalog resolution
- * ("sets compat ..., but its api is ..., which does not take it"), so the
- * route serves nothing until the keys are gone.
- *
- * Only routes that NAME a wire protocol are swept: a route without `api`
- * resolves each model's protocol from the installed catalog, which this
- * builder cannot see, so touching it could strip a key a catalog model
- * legitimately takes. Returns the partial providers patch, or undefined when
- * nothing is dirty -- the common case, so a caller never writes speculatively.
- * Pure data logic like {@link buildAutofillPatch}: shared by BOTH halves.
+ * Only routes that NAME a wire protocol are swept: a route without `api` resolves each model's
+ * protocol from the installed catalog, which this builder cannot see, so touching it could strip a
+ * key a catalog model legitimately takes. Returns the partial providers patch, or undefined when
+ * nothing is dirty -- the common case, so a caller never writes speculatively. Pure data logic
+ * like {@link buildAutofillPatch}: shared by BOTH halves.
  */
 export function buildCompatCleanupPatch(providers: unknown): JsonObject | undefined {
   if (!isRecord(providers)) return undefined
@@ -214,7 +183,7 @@ export function buildCompatCleanupPatch(providers: unknown): JsonObject | undefi
   return Object.keys(patchRoutes).length === 0 ? undefined : { providers: patchRoutes }
 }
 
-/** Strip newer-only compat keys from an autofill patch (older-kernel downgrade). */export function stripNewCompatKeysDeep(patch: JsonObject): JsonObject | undefined {
+export function stripNewCompatKeysDeep(patch: JsonObject): JsonObject | undefined {
   const providers = isRecord(patch['providers']) ? (patch['providers'] as JsonObject) : undefined
   if (providers === undefined) return undefined
   let strippedAny = false
@@ -243,15 +212,6 @@ export function buildCompatCleanupPatch(providers: unknown): JsonObject | undefi
   return { providers: nextProviders }
 }
 
-/**
- * Merge the role pin into one declared model row, or refuse it.
- *
- * Refusals (all silent, all deliberate): the row carries no ladder dict
- * (`false`, absent, or a deliberate-unset marker -- bare rows keep the bare
- * wire behavior they were chosen for); its compat already names an explicit
- * role value; or the route is not a self-hosted relay. A refusal changes
- * nothing; an acceptance touches exactly one compat field.
- */
 function backfillRolePin(
   model: Record<string, unknown>,
   providers: unknown,

@@ -1,7 +1,4 @@
-/**
- * `/生图` 的客户端补全：每次读取宿主的当前模型，只有同时在途的 GET
- * 可以共享。成功、失败、空列表都不保留完成后的模型缓存。
- */
+/** `/生图` 的客户端补全：每次读取宿主的当前模型，只有同时在途的 GET 可以共享。成功、失败、空列表都不保留完成后的模型缓存。 */
 
 import { imagegenCandidates, type CompletionModel } from './imagegen-completion.js'
 import { onImageConfigChanged, readImageConfigView } from '../image-config-client.js'
@@ -20,7 +17,6 @@ interface InputTriggersLike {
 let modelRead: Promise<readonly CompletionModel[]> | undefined
 let modelReadVersion = 0
 
-/** 保存偏好或宿主事件发生后，新的补全不复用旧的在途 GET。 */
 export function invalidateImagegenModels(): void {
   modelRead = undefined
   modelReadVersion += 1
@@ -42,7 +38,6 @@ function completionModels(): Promise<readonly CompletionModel[]> {
   return pending
 }
 
-/** Register the optional input-trigger source. */
 export function registerImagegenCompletion(ctx: ClientContext): () => void {
   // Cordis throws when an undeclared optional service is read.
   let inputTriggers: InputTriggersLike | undefined

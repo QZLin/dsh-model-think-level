@@ -1,37 +1,8 @@
-/**
- * Reading a provider's balance out of its balance endpoint's answer.
- *
- * Balance APIs are not standardised: a DeepSeek-compatible gateway answers
- * `balance_infos[].total_balance`, an OpenAI-compatible one usually carries
- * `total_available`, a Moonshot-style one nests `available_balance` under
- * `data`, and some return a bare number. The host therefore does not try to
- * understand a vendor: it walks the decoded JSON and picks the first value
- * whose FIELD reads like a balance, preferring the loudest spelling (`balance`)
- * over weaker synonyms (`remaining`, `credit`, `amount`) and shallower values
- * over deeper ones. A response with no recognisable field yields no reading, so
- * the page shows nothing rather than a made-up zero.
- *
- * This module is deliberately free of `node:` imports: the browser half uses
- * {@link formatBalance} to render the chip, and the host half uses
- * {@link parseBalancePayload} on the raw response. Pure functions only, so both
- * sides share one definition of "a balance".
- *
- * @module dsh-model-think-level/balance
- */
-
-/** A balance read from a provider endpoint. */
 export interface BalanceReading {
-  /** The amount itself, in the endpoint's own currency/unit. */
   readonly amount: number
-  /** ISO code or symbol the endpoint named, when it named one. */
   readonly currency?: string
 }
 
-/**
- * Field names that mean "balance", strongest first. Keys are compared after
- * {@link normalizeKey}, so `total_balance`, `totalBalance` and `TOTAL-BALANCE`
- * all read as `totalbalance`.
- */
 const BALANCE_KEYS: readonly string[] = [
   'balance',
   'totalbalance',
@@ -58,16 +29,14 @@ const BALANCE_KEYS: readonly string[] = [
 const BALANCE_RANK = new Map(BALANCE_KEYS.map((key, index) => [key, index]))
 
 /**
- * Rank of the `total_credits - total_usage` fallback used by OpenRouter-style
- * credit APIs. It loses to every explicit balance field, wins over nothing.
+ * Rank of the `total_credits - total_usage` fallback used by OpenRouter-style credit APIs. It
+ * loses to every explicit balance field, wins over nothing.
  */
 const CREDIT_PAIR_RANK = (BALANCE_RANK.get('totalavailable') ?? 0) + 0.5
 
-/** The two halves OpenRouter-style credit endpoints split a balance into. */
 const TOTAL_CREDIT_KEYS: readonly string[] = ['totalcredits', 'totalgranted']
 const USED_CREDIT_KEYS: readonly string[] = ['totalusage', 'totalused']
 
-/** Fields beside the amount that name its currency or unit. */
 const CURRENCY_KEYS: readonly string[] = [
   'currency',
   'currencycode',
@@ -77,14 +46,11 @@ const CURRENCY_KEYS: readonly string[] = [
   'symbol',
 ]
 
-/** How deep and how wide a response is walked before it is given up on. */
 const MAX_DEPTH = 8
 const MAX_NODES = 2_000
 
-/** The largest response text worth decoding for a balance. */
 const MAX_TEXT_LENGTH = 256_000
 
-/** A candidate value found by the walk. */
 interface Candidate {
   readonly reading: BalanceReading
   readonly rank: number
@@ -92,20 +58,14 @@ interface Candidate {
   readonly order: number
 }
 
-/** Fold a field name to its comparison form. */
 function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[\s_-]+/g, '')
 }
 
 /**
- * Read a numeric amount out of a JSON value or a numeric string.
- *
- * Numbers must be finite; strings may carry thousands separators, a leading
- * currency symbol or a trailing currency code, but nothing else (an HTML page
- * or a date must not read as money). Anything longer than a short label is
- * refused rather than searched for a number.
- * @param value - a number or string from the response.
- * @returns the amount, or undefined when the value is not one.
+ * Numbers must be finite; strings may carry thousands separators, a leading currency symbol or a
+ * trailing currency code, but nothing else (an HTML page or a date must not read as money).
+ * Anything longer than a short label is refused rather than searched for a number.
  */
 function amountOf(value: unknown): number | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
@@ -118,7 +78,6 @@ function amountOf(value: unknown): number | undefined {
   return Number.isFinite(amount) ? amount : undefined
 }
 
-/** The currency/unit a record names beside its amount, if any. */
 function currencyOf(record: Record<string, unknown>): string | undefined {
   for (const key of CURRENCY_KEYS) {
     const normalized = normalizeKey(key)
@@ -134,7 +93,6 @@ function currencyOf(record: Record<string, unknown>): string | undefined {
   return undefined
 }
 
-/** One named numeric field of a record, or undefined when it holds none. */
 function numericField(record: Record<string, unknown>, names: readonly string[]): number | undefined {
   for (const [field, value] of Object.entries(record)) {
     if (!names.includes(normalizeKey(field))) continue
@@ -145,9 +103,9 @@ function numericField(record: Record<string, unknown>, names: readonly string[])
 }
 
 /**
- * `total_credits - total_usage`, the shape OpenRouter-style credit APIs use
- * instead of a single remaining-balance field. Only answered when BOTH halves
- * are present, so half a pair never becomes money.
+ * `total_credits - total_usage`, the shape OpenRouter-style credit APIs use instead of a single
+ * remaining-balance field. Only answered when BOTH halves are present, so half a pair never
+ * becomes money.
  */
 function creditPairOf(record: Record<string, unknown>): number | undefined {
   const total = numericField(record, TOTAL_CREDIT_KEYS)
@@ -156,7 +114,6 @@ function creditPairOf(record: Record<string, unknown>): number | undefined {
   return total - used
 }
 
-/** Walk one decoded value, collecting every balance-shaped field. */
 function collect(
   value: unknown,
   depth: number,
@@ -201,11 +158,6 @@ function collect(
   }
 }
 
-/**
- * Pick the most balance-shaped value out of a decoded response.
- * @param body - the decoded JSON value.
- * @returns the chosen reading, or undefined when no field was recognised.
- */
 function readingOf(body: unknown): BalanceReading | undefined {
   const out: Candidate[] = []
   collect(body, 0, out, { nodes: MAX_NODES }, { next: 0 })
@@ -217,12 +169,8 @@ function readingOf(body: unknown): BalanceReading | undefined {
 }
 
 /**
- * Read one balance endpoint's raw response body.
- *
- * JSON is preferred; a body that is not JSON is accepted only when the whole
- * (trimmed) body is a number, which covers the plain-text balance endpoints.
- * @param text - the raw response body, as text.
- * @returns the reading, or undefined when nothing in it names a balance.
+ * JSON is preferred; a body that is not JSON is accepted only when the whole (trimmed) body is a
+ * number, which covers the plain-text balance endpoints.
  */
 export function parseBalancePayload(text: string): BalanceReading | undefined {
   const trimmed = text.trim()
@@ -243,7 +191,6 @@ export function parseBalancePayload(text: string): BalanceReading | undefined {
   return readingOf(body)
 }
 
-/** Currency symbols the chip can show in front of the number. */
 const CURRENCY_SYMBOLS = new Map<string, string>([
   ['USD', '$'],
   ['US$', '$'],
@@ -261,7 +208,6 @@ const CURRENCY_SYMBOLS = new Map<string, string>([
   ['TWD', 'NT$'],
 ])
 
-/** Format an amount with at most two decimals, grouped by thousands. */
 function formatAmount(amount: number): string {
   const sign = amount < 0 ? '-' : ''
   const absolute = Math.abs(amount)
@@ -273,13 +219,6 @@ function formatAmount(amount: number): string {
   return `${sign}${grouped}${fraction === undefined ? '' : `.${fraction}`}`
 }
 
-/**
- * Render a reading for the provider row: `$12.34` when the endpoint named a
- * currency the plugin knows, `12.34 USD` for other codes, and the bare number
- * when it named no currency at all.
- * @param reading - the parsed balance.
- * @returns the display text, never empty.
- */
 export function formatBalance(reading: BalanceReading): string {
   const number = formatAmount(reading.amount)
   const currency = reading.currency?.trim() ?? ''

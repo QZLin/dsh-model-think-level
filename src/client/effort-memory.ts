@@ -51,41 +51,32 @@ import { suggestEfforts } from '../knowledge.js'
 import type { DirectoryCurrentLike, ModelDirectoryLike, ModelDirectoryStateLike } from './types.js'
 
 /**
- * The wiring-provided read of the per-model configured pick (the settings
- * document's `defaultEffort` field). Async because it lives in the pi-ai
- * document, not in localStorage; the wiring owns the caching describe.
- * Absent (tests, or a wiring that does not supply it) skips the layer.
+ * The wiring-provided read of the per-model configured pick (the settings document's
+ * `defaultEffort` field). Async because it lives in the pi-ai document, not in localStorage; the
+ * wiring owns the caching describe. Absent (tests, or a wiring that does not supply it) skips the
+ * layer.
  */
 export interface EffortMemoryDeps {
   configuredEffort?: (provider: string, model: string) => Promise<string | undefined>
 }
 
-/** localStorage key (same namespace discipline as the slider preference). */
 const EFFORT_MEMORY_KEY = 'dsh-model-think-level.slider.efforts'
 
-/** Marker guarding against double-wrapping one directory instance (HMR re-apply). */
 const WIRED_MARKER = 'breSelectWired'
 
 /**
- * How long a model switch waits for the memory chain's SLOWEST layer (the
- * configured pick, a settings-document read) before it stops waiting and
- * submits without a level.
- *
- * The switch itself is what the user clicked: it must land on the click, not
- * after a settings round trip. When the read answers inside this window the
- * level still rides the switch in one commit; when it does not, the switch
- * lands level-less IMMEDIATELY (as the unwired composer would) and the
- * projection watcher applies the level a moment later. Either way the click
- * never waits on the settings document — and a settings read that never
- * answers can no longer hold the composer's commit lock forever.
+ * The switch itself is what the user clicked: it must land on the click, not after a settings
+ * round trip. When the read answers inside this window the level still rides the switch in one
+ * commit; when it does not, the switch lands level-less IMMEDIATELY (as the unwired composer
+ * would) and the projection watcher applies the level a moment later. Either way the click never
+ * waits on the settings document — and a settings read that never answers can no longer hold the
+ * composer's commit lock forever.
  */
 const CHAIN_WAIT_MS = 400
 
 /**
- * Await one memory-layer read, but never past {@link CHAIN_WAIT_MS}.
- * A rejection degrades to "no answer", exactly like an absent layer.
- * @param read - the layer's promise.
- * @returns the level, or undefined when the layer missed or timed out.
+ * Await one memory-layer read, but never past {@link CHAIN_WAIT_MS}. A rejection degrades to "no
+ * answer", exactly like an absent layer.
  */
 function withinChainWait(read: Promise<string | undefined> | undefined): Promise<string | undefined> {
   if (read === undefined) return Promise.resolve(undefined)
@@ -110,25 +101,14 @@ function withinChainWait(read: Promise<string | undefined> | undefined): Promise
   })
 }
 
-/**
- * Whether a `select` outcome is a refusal.
- *
- * Kernels through 0.1.6-alpha.1 reject by THROWING; 0.1.6-alpha.2 resolves the
- * wire's `RemoteResult` (`{ok:false}`) instead. Normalizing both shapes here
- * keeps the memory discipline identical on either kernel.
- * @param outcome - the value `select` resolved with (or undefined on success).
- * @returns whether the host refused the selection.
- */
 export function isSelectRefusal(outcome: unknown): boolean {
   return typeof outcome === 'object' && outcome !== null && (outcome as { ok?: unknown }).ok === false
 }
 
 /**
- * The user-facing message of a refusal result, or undefined when the outcome
- * was accepted. Only 0.1.6-alpha.2's resolved shape carries one; a kernel that
- * rejects by throwing never reaches here.
- * @param outcome - the value `select` resolved with.
- * @returns `code: message`, or undefined when accepted.
+ * The user-facing message of a refusal result, or undefined when the outcome was accepted. Only
+ * 0.1.6-alpha.2's resolved shape carries one; a kernel that rejects by throwing never reaches
+ * here.
  */
 export function selectRefusalMessage(outcome: unknown): string | undefined {
   if (!isSelectRefusal(outcome)) return undefined
@@ -138,18 +118,15 @@ export function selectRefusalMessage(outcome: unknown): string | undefined {
   return message.length > 0 ? `${code}: ${message}` : code
 }
 
-/** Per-model memory: "provider/model-id" → the last level explicitly picked for it. */
 type EffortMemory = Record<string, string>
 
-/** The storage key of one model: the exact fields a selection carries. */
 function memoryKey(provider: string, model: string): string {
   return `${provider}/${model}`
 }
 
 /**
- * Read the per-model memory, defensively: the value is plain JSON in
- * localStorage, so a malformed or hostile document degrades to "no memory"
- * instead of poisoning the wrapper.
+ * Read the per-model memory, defensively: the value is plain JSON in localStorage, so a malformed
+ * or hostile document degrades to "no memory" instead of poisoning the wrapper.
  */
 function readMemory(): EffortMemory {
   try {
@@ -176,19 +153,16 @@ function writeMemory(memory: EffortMemory): void {
   }
 }
 
-/** Record the level the user explicitly picked for one model. */
 export function rememberEffort(provider: string, model: string, id: string): void {
   const memory = readMemory()
   memory[memoryKey(provider, model)] = id
   writeMemory(memory)
 }
 
-/** The level explicitly picked for one model, or undefined when none was. */
 export function rememberedEffort(provider: string, model: string): string | undefined {
   return readMemory()[memoryKey(provider, model)]
 }
 
-/** The effort level ids one model's entry advertises in a directory snapshot. */
 function effortIdsOf(
   state: ModelDirectoryStateLike,
   provider: string,
@@ -199,7 +173,6 @@ function effortIdsOf(
   return efforts === undefined ? [] : efforts.map(level => level.id)
 }
 
-/** The model-advertised default level, when the catalog carries one. */
 function advertisedDefaultOf(
   state: ModelDirectoryStateLike,
   provider: string,
@@ -210,18 +183,16 @@ function advertisedDefaultOf(
 }
 
 /**
- * The level the composer body displays when a ladder has no current or declared
- * default. Keep the wire fallback identical to that visual prediction; otherwise
- * the body can say "Medium" while the native trigger still says "Default".
- * A one-level ladder remains provider-owned because there is no real choice to
- * restore and the existing no-fallback behavior is useful for capability probes.
+ * The level the composer body displays when a ladder has no current or declared default. Keep the
+ * wire fallback identical to that visual prediction; otherwise the body can say "Medium" while the
+ * native trigger still says "Default". A one-level ladder remains provider-owned because there is
+ * no real choice to restore and the existing no-fallback behavior is useful for capability probes.
  */
 function displayedMiddleOf(supported: readonly string[]): string | undefined {
   if (supported.length < 2) return undefined
   return supported[Math.floor((supported.length - 1) / 2)]
 }
 
-/** Whether the selection moves to a DIFFERENT model (or picks the first one). */
 function isModelSwitch(
   current: DirectoryCurrentLike | null,
   selection: { provider: string; model: string },
@@ -232,16 +203,13 @@ function isModelSwitch(
 }
 
 /**
- * Resolve the level the memory chain lands on for one model of a snapshot:
- * the SESSION'S own sighting (a level the user picked in this session --
- * switching away and back must not lose it), else the per-model configured
- * pick from the settings document, else the cross-session memory, else the
- * vendor's documented default, else the catalog's advertised default, else the
- * same middle-level preview used by the composer body — always validated
- * against the ADVERTISED ladder, and undefined when the ladder has no usable
- * fallback.
- * Async only because the configured pick reads the settings document; every
- * other layer is synchronous.
+ * Resolve the level the memory chain lands on for one model of a snapshot: the SESSION'S own
+ * sighting (a level the user picked in this session -- switching away and back must not lose it),
+ * else the per-model configured pick from the settings document, else the cross-session memory,
+ * else the vendor's documented default, else the catalog's advertised default, else the same
+ * middle-level preview used by the composer body — always validated against the ADVERTISED ladder,
+ * and undefined when the ladder has no usable fallback. Async only because the configured pick
+ * reads the settings document; every other layer is synchronous.
  */
 async function resolveFallback(
   snapshot: ModelDirectoryStateLike,
@@ -271,17 +239,6 @@ async function resolveFallback(
   return displayedMiddleOf(supported)
 }
 
-/**
- * Wire one directory with the effort-memory discipline: wrap its `select`
- * (model-switch path) and watch its store (projection-restore path).
- * Idempotent: an already-wired directory is left alone and the returned
- * disposer is a no-op. The disposer unsubscribes the watcher and restores
- * the original `select` (the directory instance outlives the plugin fiber
- * on disable/HMR).
- * @param directory - the shared per-session directory to wire.
- * @param deps - optional wiring face (the configured-pick read).
- * @returns the disposer restoring the original `select` and the watcher.
- */
 export function wireEffortMemory(directory: ModelDirectoryLike, deps?: EffortMemoryDeps): () => void {
   const target = directory as unknown as Record<string, unknown>
   if (target[WIRED_MARKER] === true) return () => {}
@@ -308,7 +265,6 @@ export function wireEffortMemory(directory: ModelDirectoryLike, deps?: EffortMem
   const attemptedRestores = new Set<string>()
   const restoreFailures = new Map<string, number>()
 
-  /** Stop retrying one model after this many refused restores (per directory). */
   const RESTORE_RETRY_LIMIT = 3
 
   // Every wrapped select call is a user utterance, counted in order. Both
@@ -329,7 +285,6 @@ export function wireEffortMemory(directory: ModelDirectoryLike, deps?: EffortMem
   // projection.
   let settledUtterance = 0
 
-  /** The utterance body: everything between the pick and its settlement. */
   const runUtterance = async (
     myUtterance: number,
     selection: Parameters<ModelDirectoryLike['select']>[0],
@@ -421,7 +376,6 @@ export function wireEffortMemory(directory: ModelDirectoryLike, deps?: EffortMem
     }
   }
 
-  /** Re-apply the chain to a level-less durable projection (session restore). */
   const restoreProjection = (): void => {
     const snapshot = directory.store.getSnapshot()
     const current = snapshot.current

@@ -1,31 +1,13 @@
 /**
- * The fetch-layer installer for provider request-header overrides AND multi-key
- * request signing. The decision of WHAT to send lives in `headers-core.ts` (which
- * headers a route declares) and `key-route-core.ts` (which key a route should
- * sign with); this module owns the global seam and signs each request once.
- *
- * Shape of the seam: one process-wide wrapper owns `globalThis.fetch`, and
- * every activation is an ENTRY inside it. That is what makes the plugin safe
- * next to itself (an HMR remount, a second composer, two plugin instances) and
- * what makes unloading exact: an entry leaves the registry and the wrapper is
- * restored only once the last entry is gone — never a blind
- * `globalThis.fetch = original` that would clobber a wrapper installed after
- * this one, and never a wrapper left behind holding the process's fetch.
- *
- * The wrapper is deliberately narrow: a request whose URL is not in the index
- * passes through with its ORIGINAL arguments (same object identity), so
- * unconfigured traffic pays exactly one URL classification and one index
- * lookup — no allocation beyond that, and no way for a bug in the merge path
- * to alter a request that never matched.
- *
- * Why fetch rather than the pi-ai `transformHeaders` option, which would be
- * narrower: reaching that option means holding the adapter's private `models`
- * collection, and every sanctioned seam (`llm/stream` waterfall,
- * `registerAdapter`) stops at the stream, above the wire. Fetch is the only
- * public surface that sees the merged headers. Both were probed against the
- * real runtime — see `.tmp-rel/headers-probe/`.
- *
- * @module dsh-model-think-level/headers-fetch
+ * Shape of the seam: one process-wide wrapper owns `globalThis.fetch`, and every activation is an
+ * ENTRY inside it. That is what makes the plugin safe next to itself (an HMR remount, a second
+ * composer, two plugin instances) and what makes unloading exact: an entry leaves the registry and
+ * the wrapper is restored only once the last entry is gone — never a blind `globalThis.fetch =
+ * original` that would clobber a wrapper installed after this one, and never a wrapper left behind
+ * holding the process's fetch. The wrapper is deliberately narrow: a request whose URL is not in
+ * the index passes through with its ORIGINAL arguments (same object identity), so unconfigured
+ * traffic pays exactly one URL classification and one index lookup — no allocation beyond that,
+ * and no way for a bug in the merge path to alter a request that never matched.
  */
 
 import {
@@ -44,39 +26,29 @@ import {
   type KeyCandidate,
 } from './key-route-core.js'
 
-/** Registry key on `globalThis`, so a second plugin load shares the one wrapper. */
 const REGISTRY = Symbol.for('dsh-model-think-level.fetch-overrides')
 
 /**
- * Registry key for the DISPATCH hooks: the seam that can answer a request
- * without sending it (the image-generation wire dispatch). Kept beside the
- * header registry, but deliberately separate — a dispatch hook must run for
- * every request regardless of which routes the header index matches, and its
- * lifecycle is independent of header entries.
+ * Registry key for the DISPATCH hooks: the seam that can answer a request without sending it (the
+ * image-generation wire dispatch). Kept beside the header registry, but deliberately separate — a
+ * dispatch hook must run for every request regardless of which routes the header index matches,
+ * and its lifecycle is independent of header entries.
  */
 const DISPATCH_REGISTRY = Symbol.for('dsh-model-think-level.dispatch-overrides')
 
-/** What a dispatch hook is told about the request it may claim. */
 export interface DispatchContext {
-  /** The request URL, as resolved by the wrapper. */
   readonly url: string
-  /** The request method, uppercased (GET when neither side named one). */
   readonly method: string
-  /**
-   * Lazily read the request body as text. Cached; a `Request` input is cloned
-   * (the caller's stream survives), an `init.body` string is taken directly,
-   * and any other shape yields undefined — the hook decides what "unreadable"
-   * means (the image dispatch lets those through rather than mis-claiming).
-   */
   readonly bodyText: () => Promise<string | undefined>
-  /** The fetch beneath this wrapper, avoiding recursive interception. */
   readonly send: typeof globalThis.fetch
 }
 
-/** A dispatch candidate: return a Response to fully claim the request (it is never sent); undefined passes it through. */
+/**
+ * A dispatch candidate: return a Response to fully claim the request (it is never sent); undefined
+ * passes it through.
+ */
 export type DispatchHook = (context: DispatchContext) => Promise<Response | undefined>
 
-/** The process-wide dispatch hook list. */
 interface DispatchRegistry {
   readonly hooks: DispatchHook[]
 }
@@ -91,10 +63,6 @@ function dispatchRegistryOf(): DispatchRegistry {
   return registry
 }
 
-/**
- * Register one dispatch hook. Order is registration order; the FIRST hook to
- * return a Response claims the request. @returns the remover (idempotent).
- */
 export function registerDispatchHook(hook: DispatchHook): () => void {
   const registry = dispatchRegistryOf()
   registry.hooks.push(hook)
@@ -104,12 +72,10 @@ export function registerDispatchHook(hook: DispatchHook): () => void {
   }
 }
 
-/** How many dispatch hooks are live (diagnostics; 0 = the seam costs nothing). */
 export function dispatchHookCount(): number {
   return dispatchRegistryOf().hooks.length
 }
 
-/** The caller's request method, the way Fetch resolves it. */
 function methodOf(input: RequestInfo | URL, init: RequestInit | undefined): string {
   if (init?.method !== undefined && init.method.length > 0) return init.method.toUpperCase()
   if (typeof Request !== 'undefined' && input instanceof Request) return input.method.toUpperCase()
@@ -118,43 +84,30 @@ function methodOf(input: RequestInfo | URL, init: RequestInit | undefined): stri
 
 /** What a key resolver is told about the request it must sign. */
 export interface KeyRouteContext {
-  /** The provider route whose profile matched the request URL. */
   readonly route: string
-  /** The model id the request body named, when it could be read. */
   readonly model: string | undefined
 }
 
-/** Context for aggregating a provider's model listing across its keys. */
 export interface ModelListingContext {
   readonly route: string
   readonly url: string
   readonly headers: Headers
   readonly keys: readonly KeyCandidate[]
   readonly signal?: AbortSignal | null
-  /** The fetch below this plugin's wrapper, avoiding recursive interception. */
   readonly send: typeof globalThis.fetch
 }
 
-/** One activation's contribution to the process-wide wrapper. */
 interface Entry {
   /**
-   * Reads the current index. A source rather than a value because the settings
-   * document is live: a route added, edited, or removed on the Models page must
-   * reach the next request without a plugin reload.
+   * Reads the current index. A source rather than a value because the settings document is live: a
+   * route added, edited, or removed on the Models page must reach the next request without a
+   * plugin reload.
    */
   index: () => HeaderIndex
-  /**
-   * Orders the keys this route may sign with, most-preferred first, each with
-   * its secret already resolved. Absent when this activation does not route
-   * keys. A live closure so a key added or re-scoped later is honoured without
-   * reinstalling the wrapper.
-   */
   keys?: (context: KeyRouteContext) => Promise<readonly KeyCandidate[] | undefined>
-  /** Combines a GET model listing across the resolved key candidates. */
   modelListing?: (context: ModelListingContext) => Promise<Response | undefined>
 }
 
-/** The process-wide wrapper state. */
 interface Registry {
   base: typeof globalThis.fetch
   wrapper: typeof globalThis.fetch
@@ -167,13 +120,10 @@ function registryOf(): Registry | undefined {
 }
 
 /**
- * Read a request body as text without consuming the request itself.
- *
- * The body is only read when the URL alone leaves the route ambiguous, or when
- * a key resolver needs the model to pick a key — so the common single-route,
- * no-keys case still pays nothing. A `Request` is cloned (its stream must
- * survive for the real send); an `init.body` string is used directly, and any
- * other body shape (stream, FormData) yields undefined rather than being
+ * The body is only read when the URL alone leaves the route ambiguous, or when a key resolver
+ * needs the model to pick a key — so the common single-route, no-keys case still pays nothing. A
+ * `Request` is cloned (its stream must survive for the real send); an `init.body` string is used
+ * directly, and any other body shape (stream, FormData) yields undefined rather than being
  * disturbed.
  */
 async function bodyTextOf(input: unknown, init: RequestInit | undefined): Promise<string | undefined> {
@@ -190,7 +140,6 @@ async function bodyTextOf(input: unknown, init: RequestInit | undefined): Promis
   return undefined
 }
 
-/** Whether this matched route request is asking for its model catalogue. */
 function isModelListingRequest(url: string, method: string | undefined): boolean {
   if ((method ?? 'GET').toUpperCase() !== 'GET') return false
   try {
@@ -200,19 +149,6 @@ function isModelListingRequest(url: string, method: string | undefined): boolean
   }
 }
 
-/**
- * Whether aggregating the model listing could answer more than the plain
- * request would.
- *
- * The merge began as a multi-key feature, but a SINGLE key can also reach
- * beyond the one URL the plain GET asks: an automatic key carries the
- * cross-family addresses the provider configured (更多端点), and a pinned key
- * dials its own family's address. In both cases the catalogue the merge
- * returns is the union of addresses, while the plain request would report
- * only the route's own protocol's models — so the merge runs for one key too.
- * A lone key with no extra address keeps the ordinary path, where the
- * endpoint's own response passes through verbatim.
- */
 function listingCouldExceedPlainRequest(keys: readonly KeyCandidate[]): boolean {
   if (keys.length > 1) return true
   return keys.some(candidate =>
@@ -221,11 +157,10 @@ function listingCouldExceedPlainRequest(keys: readonly KeyCandidate[]): boolean 
 }
 
 /**
- * The caller's request headers as a mutable copy, seeded the way Fetch itself
- * resolves them: an explicit `init.headers` replaces a `Request`'s own headers,
- * and the `Request`'s are inherited only when the init names none. Seeding from
- * the wrong one would either drop the caller's headers or resurrect the ones
- * the caller replaced.
+ * The caller's request headers as a mutable copy, seeded the way Fetch itself resolves them: an
+ * explicit `init.headers` replaces a `Request`'s own headers, and the `Request`'s are inherited
+ * only when the init names none. Seeding from the wrong one would either drop the caller's headers
+ * or resurrect the ones the caller replaced.
  */
 function seedHeaders(input: unknown, init: RequestInit | undefined): Headers {
   if (init?.headers !== undefined && init.headers !== null) return new Headers(init.headers as HeadersInit)
@@ -234,14 +169,12 @@ function seedHeaders(input: unknown, init: RequestInit | undefined): Headers {
 }
 
 /**
- * The caller's request as it should leave the wrapper when this layer does NOT
- * claim it: identical to what came in, except an internal wire-dispatch marker
- * (see WIRE_DISPATCH_HEADER) is stripped. The wire seam marks the requests it
- * has already signed — including ones this layer will never match (a key
- * endpoint on another origin than the route's base URL leaves the index
- * empty) — and a marker that survives a passthrough ships an internal
- * identifier upstream. Unmarked requests come back untouched, so the plain
- * passthrough keeps the caller's exact object identity.
+ * The caller's request as it should leave the wrapper when this layer does NOT claim it: identical
+ * to what came in, except an internal wire-dispatch marker (see WIRE_DISPATCH_HEADER) is stripped.
+ * The wire seam marks the requests it has already signed — including ones this layer will never
+ * match (a key endpoint on another origin than the route's base URL leaves the index empty) — and
+ * a marker that survives a passthrough ships an internal identifier upstream. Unmarked requests
+ * come back untouched, so the plain passthrough keeps the caller's exact object identity.
  */
 function passthroughInit(input: RequestInfo | URL, init: RequestInit | undefined): RequestInit | undefined {
   if (init?.headers === undefined || init.headers === null) return init
@@ -251,21 +184,10 @@ function passthroughInit(input: RequestInfo | URL, init: RequestInit | undefined
   return { ...init, headers }
 }
 
-/**
- * The UTF-8 byte length of a serialized request body, for `content-length`.
- *
- * `TextEncoder` is the only length primitive guaranteed next to both the
- * browser and the Node fetch this module wraps, so the seam does not depend on
- * `Buffer` being in scope.
- */
 function textByteLength(text: string): number {
   return new TextEncoder().encode(text).byteLength
 }
 
-/**
- * The wrapper: inject the matched route's request headers, sign once with the
- * chosen key, and delegate everything else untouched.
- */
 function makeWrapper(base: typeof globalThis.fetch, entries: Map<symbol, Entry>): typeof globalThis.fetch {
   return async function fetchWithProviderHeaders(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const url = requestUrlOf(input)
@@ -359,11 +281,10 @@ function makeWrapper(base: typeof globalThis.fetch, entries: Map<symbol, Entry>)
     }
 
     /**
-     * Send one attempt, optionally re-signed with `keyValue`. A fresh `Headers`
-     * is built per attempt so a rejected attempt's header tweaks never leak into
-     * the retry, and a `Request` input is cloned so its body survives every
-     * attempt (the first failed send consumed the clone, not the caller's
-     * request).
+     * Send one attempt, optionally re-signed with `keyValue`. A fresh `Headers` is built per
+     * attempt so a rejected attempt's header tweaks never leak into the retry, and a `Request`
+     * input is cloned so its body survives every attempt (the first failed send consumed the
+     * clone, not the caller's request).
      */
     const attempt = (keyValue: string | undefined, body: string | undefined = camouflageBody): Promise<Response> => {
       const headers = new Headers(patched)
@@ -460,39 +381,26 @@ function makeWrapper(base: typeof globalThis.fetch, entries: Map<symbol, Entry>)
   }
 }
 
-/** Handle one activation keeps; `dispose` is idempotent. */
 export interface HeaderOverlayHandle {
-  /** Remove this activation's entry, restoring the original fetch when it was the last. */
   dispose(): void
 }
 
-/** Handle for tests and the caller to swap the index a live activation reads. */
 export interface HeaderOverlay extends HeaderOverlayHandle {
-  /** Whether this activation's entry is still installed. */
   readonly active: boolean
 }
 
-/** A mutable index source an activation reads on every request. */
 export interface OverlaySource {
-  /** The live header index this activation contributes. */
   current: HeaderIndex
   /**
-   * undefined means this route has no key configuration; [] is a managed
-   * empty pool and must never reuse the original signature.
-   * Optional live key resolver. When present, each request to a matched route
-   * is signed once with the first returned key. Read as
-   * a live property so an activation can begin routing keys after install.
+   * undefined means this route has no key configuration; [] is a managed empty pool and must never
+   * reuse the original signature. Optional live key resolver. When present, each request to a
+   * matched route is signed once with the first returned key. Read as a live property so an
+   * activation can begin routing keys after install.
    */
   keys?: (context: KeyRouteContext) => Promise<readonly KeyCandidate[] | undefined>
-  /** Combines a GET model listing across the resolved key candidates. */
   modelListing?: (context: ModelListingContext) => Promise<Response | undefined>
 }
 
-/**
- * Install (or join) the process-wide header wrapper.
- * @param source - the live index (and optional key resolver) this activation contributes.
- * @returns a handle whose `dispose` removes exactly this activation.
- */
 export function installHeaderOverlay(source: OverlaySource): HeaderOverlay {
   const holder = globalThis as unknown as Record<symbol, Registry | undefined>
   let registry = holder[REGISTRY]
@@ -529,28 +437,15 @@ export function installHeaderOverlay(source: OverlaySource): HeaderOverlay {
   }
 }
 
-/** Whether this plugin's wrapper currently owns the global fetch (diagnostics). */
 export function headerOverlayInstalled(): boolean {
   const registry = registryOf()
   return registry !== undefined && globalThis.fetch === registry.wrapper
 }
 
-/**
- * The fetch beneath this plugin's wrapper.
- *
- * Used by callers that compose their OWN credential for a request — the model
- * probe and the per-key discovery pass build the auth header from a specific
- * reference, so letting the wrapper re-sign them with the route's FIRST key
- * would probe the wrong credential. Reaching for the function under the wrapper
- * keeps their composed headers exactly as built, while still honouring any
- * wrapper some other plugin installed first. When this plugin's wrapper is not
- * the live global (nothing to bypass), the live fetch is returned unchanged.
- */
 export function headerOverlayBypass(): typeof globalThis.fetch {
   const registry = registryOf()
   if (registry !== undefined && globalThis.fetch === registry.wrapper) return registry.base
   return globalThis.fetch
 }
 
-/** The empty index, re-exported so callers building one need a single import. */
 export { emptyIndex }

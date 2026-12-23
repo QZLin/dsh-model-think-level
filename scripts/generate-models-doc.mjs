@@ -1,12 +1,4 @@
-/**
- * Generate docs/supported-models.md from src/knowledge.ts (the authoritative
- * data source). Run after every knowledge-base update:
- *
- *   node scripts/generate-models-doc.mjs
- *
- * The doc is a human-readable VIEW — never hand-edit it; edit knowledge.ts
- * and re-run this script.
- */
+/** The doc is a human-readable VIEW — never hand-edit it; edit knowledge.ts and re-run this script. */
 import { build } from 'esbuild'
 import { pathToFileURL } from 'node:url'
 import { writeFile, rm } from 'node:fs/promises'
@@ -25,7 +17,6 @@ await build({
 const { KNOWLEDGE_BASE } = await import(pathToFileURL(TMP).href)
 await rm(TMP, { force: true })
 
-/** Vendor grouping by entry-id prefix, in the array's own order. */
 const VENDORS = [
   ['deepseek', 'DeepSeek'],
   ['openai', 'OpenAI'],
@@ -45,7 +36,6 @@ const VENDORS = [
 ]
 const vendorOf = (id) => VENDORS.find(([prefix]) => id.startsWith(prefix))?.[1] ?? 'Other'
 
-/** Group entries by vendor, preserving the knowledge base's own order. */
 const groups = []
 for (const entry of KNOWLEDGE_BASE) {
   const vendor = vendorOf(entry.id)
@@ -56,7 +46,6 @@ for (const entry of KNOWLEDGE_BASE) {
 
 const cell = (text) => String(text).replace(/\|/g, '\\|').replace(/\n/g, ' ')
 
-/** The level → wire-spelling column. */
 const fmtEfforts = (entry) => {
   if (entry.efforts === false) return '—（无推理控制）'
   return Object.entries(entry.efforts)

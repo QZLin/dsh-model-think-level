@@ -56,51 +56,28 @@
 
 import { endpointFamilyOf, type EndpointFamily, type RouteProtocol } from './key-refs.js'
 
-/** One key a route may use, with the secret already resolved. */
 export interface KeyCandidate {
   /** Stable credential reference (for diagnostics and de-duplication). */
   readonly ref: string
-  /** The secret to put on the wire. */
   readonly value: string
-  /**
-   * Model ids this key is known to serve. `undefined` means "unscoped":
-   * deliberately left as a catch-all. An array (possibly empty) is a concrete
-   * scope.
-   */
   readonly models?: readonly string[]
   /**
-   * The wire protocol this key must speak, when it is pinned to one.
-   * `undefined` means AUTOMATIC: the request speaks whichever wire the model's
-   * own family names — an Anthropic-family endpoint for claude models, the
-   * route's default for everything else —
-   * as far as the key carries that family's address in {@link endpoints}.
-   * A concrete value makes the wire seam re-dispatch the request through that
-   * protocol's API implementation (a true protocol switch), using {@link endpoint}.
+   * The wire protocol this key must speak, when it is pinned to one. `undefined` means AUTOMATIC:
+   * the request speaks whichever wire the model's own family names — an Anthropic-family endpoint
+   * for claude models, the route's default for everything else — as far as the key carries that
+   * family's address in {@link endpoints}. A concrete value makes the wire seam re-dispatch the
+   * request through that protocol's API implementation (a true protocol switch), using {@link
+   * endpoint}.
    */
   readonly protocol?: RouteProtocol
-  /**
-   * The base URL to send this key's request to, already resolved for the key's
-   * protocol family. `undefined` means "use the model's own baseUrl" (the route
-   * default). A pinned-protocol key carries its family's endpoint here.
-   */
   readonly endpoint?: string
-  /**
-   * The addresses an AUTOMATIC key (no {@link protocol}) may dispatch on, one
-   * per endpoint family beyond the route's own. `wireOf` picks the model
-   * family's entry and the wire seam sends the request there; families absent
-   * from the map fall back to the route's default wire.
-   */
   readonly endpoints?: Readonly<Partial<Record<EndpointFamily, string>>>
 }
 
 /**
- * What the plugin has OBSERVED about one route's keys, as opposed to what the
- * user ASSIGNED in each key's `models`.
- *
- * A listing says what an account's upstream group actually carries; an
- * assignment says what the user ordered. They answer different questions, so
- * they travel separately: an assignment always wins, and an observation only
- * decides between keys the user left unscoped.
+ * A listing says what an account's upstream group actually carries; an assignment says what the
+ * user ordered. They answer different questions, so they travel separately: an assignment always
+ * wins, and an observation only decides between keys the user left unscoped.
  */
 export interface ServingKnowledge {
   /**
@@ -112,12 +89,6 @@ export interface ServingKnowledge {
   readonly listed: ReadonlyMap<string, readonly string[]>
 }
 
-/**
- * Whether `key` can serve `model`, per the assignment and observation rules.
- * @param key - the candidate, with its manual scope (if any).
- * @param model - the model id the request names, or undefined when unknown.
- * @param knowledge - what the route's keys were last observed serving.
- */
 export function canServe(key: KeyCandidate, model: string | undefined, knowledge?: ServingKnowledge): boolean {
   // An unknown model (the body was unreadable) cannot be used to exclude any
   // key, so every key stays eligible and list order alone decides.
@@ -166,25 +137,16 @@ export function keysForModel(
 
 }
 
-/** The wire families: one body format and one endpoint shape each. */
 export type WireFamily = 'anthropic' | 'openai'
 
-/** The family a protocol draws its body format and endpoint from. */
 export function wireFamilyOf(protocol: RouteProtocol): WireFamily {
   if (protocol === 'anthropic-messages') return 'anthropic'
   return 'openai'
 }
 
-/**
- * A model id that names its own family. Vendor-prefixed ids (`anthropic/claude-…`)
- * and bare names (`claude-sonnet-5`, `gpt-6.1`, `o3-mini`, `codex-1`)
- * both count; an id that names no family (a relay's `tierflow_pro`) is left unknown
- * so the route's own protocol stays the reference.
- */
 const ANTHROPIC_MODEL_ID = /(?:^|[/:._-])(?:claude|anthropic)(?:$|[/:._-])/i
 const OPENAI_MODEL_ID = /(?:^|[/:._-])(?:gpt|chatgpt|codex)(?:$|[/:._-])|(?:^|[/:._-])o[1-9](?:$|[/:._-])/i
 
-/** The family a model id announces, or undefined when it announces none. */
 export function modelWireFamily(modelId: string | undefined): WireFamily | undefined {
   if (modelId === undefined) return undefined
   if (ANTHROPIC_MODEL_ID.test(modelId)) return 'anthropic'
@@ -192,17 +154,6 @@ export function modelWireFamily(modelId: string | undefined): WireFamily | undef
   return undefined
 }
 
-/**
- * The single wire a model id points at, when its family has only one.
- *
- * The OpenAI family has two wires (Chat Completions and Responses), so no id can
- * single one of them out — the route's own protocol stays the tie-breaker there.
- * The Anthropic family has exactly one wire, so a key pinned to it needs no
- * translation for a model of that family and deserves the
- * first attempt.
- * @param modelId - the model id the request names, or undefined.
- * @returns the concrete protocol, or undefined when the id does not settle one.
- */
 export function modelWireHint(modelId: string | undefined): RouteProtocol | undefined {
   const family = modelWireFamily(modelId)
   if (family === 'anthropic') return 'anthropic-messages'
@@ -210,17 +161,10 @@ export function modelWireHint(modelId: string | undefined): RouteProtocol | unde
 }
 
 /**
- * The wire an AUTOMATIC key (no pin) dispatches for `model`.
- *
- * The model's own family decides: a claude id speaks the Anthropic wire against
- * the Anthropic address — but only when the key actually carries that family's
- * address; any
- * other model (or a family the route itself serves) keeps the route's default
- * wire, which is the one dispatch that always works.
- * @param candidate - the key (only its `endpoints` map is read).
- * @param api - the protocol the route speaks.
- * @param model - the model id the request names, or undefined when unknown.
- * @returns the protocol this attempt speaks.
+ * The model's own family decides: a claude id speaks the Anthropic wire against the Anthropic
+ * address — but only when the key actually carries that family's address; any other model (or a
+ * family the route itself serves) keeps the route's default wire, which is the one dispatch that
+ * always works.
  */
 export function autoWireOf(
   candidate: Pick<KeyCandidate, 'endpoints'>,
@@ -238,19 +182,12 @@ export function autoWireOf(
 }
 
 /**
- * The protocol a key actually dispatches on a route speaking `api`.
- *
- * An unpinned key resolves automatically per model ({@link autoWireOf}). A pin
- * is honoured when it names the route's own family (a same-family switch needs
- * no other address) or when it carries the endpoint of its family, which is
- * what lets a true protocol switch happen. A cross-family pin with no endpoint
- * cannot be honoured — the route's base URL carries the route family's paths —
- * so the key still signs on the route's own wire rather than being sent to an
- * address it does not own.
- * @param candidate - the key.
- * @param api - the protocol the route speaks.
- * @param model - the model id the request names, or undefined when unknown.
- * @returns the protocol the attempt will speak.
+ * An unpinned key resolves automatically per model ({@link autoWireOf}). A pin is honoured when it
+ * names the route's own family (a same-family switch needs no other address) or when it carries
+ * the endpoint of its family, which is what lets a true protocol switch happen. A cross-family pin
+ * with no endpoint cannot be honoured — the route's base URL carries the route family's paths — so
+ * the key still signs on the route's own wire rather than being sent to an address it does not
+ * own.
  */
 export function wireOf(
   candidate: KeyCandidate,
@@ -263,28 +200,14 @@ export function wireOf(
   return crossesFamilies && candidate.endpoint === undefined ? api : pinned
 }
 
-/** Whether {@link wireOf} can honour the candidate's pin on this route. */
 export function isHonoured(candidate: KeyCandidate, api: RouteProtocol): boolean {
   const pinned = candidate.protocol
   if (pinned === undefined) return true
   return endpointFamilyOf(pinned) === endpointFamilyOf(api) || candidate.endpoint !== undefined
 }
 
-/**
- * How much translation a key costs for a model: 0 needs none, 1 keeps the wire
- * family but changes the protocol (Chat Completions vs Responses), 2 speaks a
- * different vendor's family and would pay for a translated round trip.
- */
 export type WireFit = 0 | 1 | 2
 
-/**
- * Rank one key against one model, following magpie's three-way fit: the model's
- * own family first, the request's own wire next, another family last.
- * @param candidate - the key.
- * @param api - the protocol the route speaks.
- * @param modelId - the model id, or undefined when the body was unreadable.
- * @returns 0 (native), 1 (translated within the family) or 2 (another family).
- */
 export function protocolFit(
   candidate: KeyCandidate,
   api: RouteProtocol,
@@ -299,10 +222,6 @@ export function protocolFit(
   return wire === modelWireHint(modelId) ? 0 : 1
 }
 
-/**
- * Stable partition: the items `keep` accepts first, in their original order,
- * then the rest, also in their original order.
- */
 function partition<T>(items: readonly T[], keep: (item: T) => boolean): T[] {
   const first: T[] = []
   const rest: T[] = []
@@ -331,36 +250,23 @@ export function sortByFit(
     .map(entry => entry.candidate)
 }
 
-/** One key as the wire seam ranks it, with the reasons recorded. */
 export interface PlannedKey {
   readonly candidate: KeyCandidate
-  /** The protocol this attempt will speak ({@link wireOf}). */
   readonly wire: RouteProtocol
-  /** How much translation the model costs on this wire ({@link protocolFit}). */
   readonly fit: WireFit
-  /** Whether a protocol pin can be honoured ({@link isHonoured}). */
   readonly honoured: boolean
 }
 
-/** What the wire seam ranked for a request, in order, and why. */
 export interface KeyPlan {
-  /** The ranked keys, most-preferred first (pool, then aside). */
   readonly ordered: readonly KeyCandidate[]
-  /** The same order, annotated for diagnostics. */
   readonly entries: readonly PlannedKey[]
-  /** The keys that speak the chosen starting wire. */
   readonly pool: readonly KeyCandidate[]
-  /** Keys that would change the wire (or that a missing endpoint demotes). */
   readonly aside: readonly KeyCandidate[]
-  /** The protocol the chosen key speaks, when there is any key at all. */
   readonly wire: RouteProtocol | undefined
 }
 
-/** What the wire seam knows about the request it is about to place. */
 export interface PlanOptions {
-  /** The protocol the route speaks. */
   readonly api: RouteProtocol
-  /** The model id the request names, when it could be read. */
   readonly model?: string
 }
 
@@ -397,7 +303,6 @@ export function planKeys(candidates: readonly KeyCandidate[], options: PlanOptio
   }
 }
 
-/** One key as it took part in a plan, without its secret. */
 export interface PlannedKeyTrace {
   readonly ref: string
   readonly wire: RouteProtocol
@@ -405,9 +310,7 @@ export interface PlannedKeyTrace {
   readonly honoured: boolean
 }
 
-/** The last plan the wire seam built for a request, for `?diag=1`. */
 export interface RoutePlanTrace {
-  /** When the plan was built. */
   readonly at: number
   readonly route: string
   readonly model: string | undefined
@@ -419,11 +322,8 @@ const PLAN_TRACE_LIMIT = 16
 const planTraces: RoutePlanTrace[] = []
 
 /**
- * Remember a plan for diagnostics. Only references and ranks are kept — never a
- * key value — because the probe route prints these entries to the browser.
- * @param route - the provider route the plan was built for.
- * @param plan - the plan.
- * @param options - the model the plan was built for, and the time.
+ * Remember a plan for diagnostics. Only references and ranks are kept — never a key value —
+ * because the probe route prints these entries to the browser.
  */
 export function recordRoutePlan(
   route: string,
@@ -445,30 +345,20 @@ export function recordRoutePlan(
   if (planTraces.length > PLAN_TRACE_LIMIT) planTraces.splice(0, planTraces.length - PLAN_TRACE_LIMIT)
 }
 
-/** The most recent plans, newest last. */
 export function readRoutePlans(limit = PLAN_TRACE_LIMIT): readonly RoutePlanTrace[] {
   return planTraces.slice(Math.max(0, planTraces.length - limit))
 }
 
-/** Forget the recorded plans. */
 export function resetRoutePlans(): void {
   planTraces.length = 0
 }
 
-
-
 /**
- * Re-sign `headers` with `value` in place, preserving whichever credential
- * scheme the request already used.
- *
- * pi-ai's provider has ALREADY set the auth header from the route's configured
- * key by the time a request reaches the fetch seam; this only swaps the value so
- * the chosen key takes effect without re-deriving the scheme. If neither header
- * is present (a transport that auths elsewhere), a Bearer `authorization` is
- * added. The opposite scheme's header is cleared so two credentials can never
- * ride along together.
- * @param headers - the mutable request headers.
- * @param value - the secret to sign with.
+ * pi-ai's provider has ALREADY set the auth header from the route's configured key by the time a
+ * request reaches the fetch seam; this only swaps the value so the chosen key takes effect without
+ * re-deriving the scheme. If neither header is present (a transport that auths elsewhere), a
+ * Bearer `authorization` is added. The opposite scheme's header is cleared so two credentials can
+ * never ride along together.
  */
 export function applyKeyToHeaders(headers: Headers, value: string): void {
   const usesGoogle = headers.has('x-goog-api-key')
@@ -490,15 +380,8 @@ export function applyKeyToHeaders(headers: Headers, value: string): void {
   }
 }
 
-/**
- * Known credential header names, including legacy/profile-owned headers.
- * Recognizing `x-goog-api-key` here prevents stale credentials from leaking;
- * it does not enable a Google protocol. Used to overwrite the credential the
- * transport already set and remove it when re-signing with a different key.
- */
 const AUTH_HEADERS = ['authorization', 'x-api-key', 'x-goog-api-key'] as const
 
-/** The credential header names, exported for the wire seam's diagnostics. */
 export const CREDENTIAL_HEADERS: readonly string[] = AUTH_HEADERS
 
 /**

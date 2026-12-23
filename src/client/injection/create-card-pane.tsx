@@ -1,35 +1,21 @@
 /**
- * The create-provider card's 高级配置 pane: the tab bar and the request-header
- * editor, for a provider that does not exist yet.
- *
- * This is the half {@link add-card} used to leave out. On an existing provider
- * the same editor arrives through the official `settings.models.provider-card`
- * slot, which the official card renders only inside its CATALOGUE half — so the
- * custom-only card this plugin reduces it to had a tab bar whose 高级配置 button
- * could never light up: nothing in that half carried a `.bre-headers` section for
- * the takeover to reveal. This pane is that section, mounted at the same seat
- * the bar is.
- *
- * The route the pane edits is the id the user is TYPING, which is the one thing
- * about this card the settings document does not have yet — the card's own 保存
- * is what declares it. So the pane cannot write as the official card can:
- *
- *  - the id is read off the live form (the panel's own label, never a position)
- *    and re-read on every keystroke, because the form's React state is not ours
- *    to subscribe to;
- *  - the rows are editable whether or not the id has been typed: a draft is held
- *    by the session ledger once it has a route to belong to, and until then it
- *    simply waits for the id — which the pane does NOT announce, because the id
- *    field is on the 供应商配置 tab of this same card and the official form
- *    already speaks for it;
- *  - once there is an id the editor runs in DEFERRED mode: it edits, and reports
- *    the draft to the session ledger, but the write happens when the route
- *    appears in the document — the proof the card's own create landed. The pane
- *    also asks, one keystroke in, whether that id was ALREADY declared, because
- *    only a route that was not can be this card's work. See
- *    {@link staged-headers} for why that is a gate and not a delay.
- *
- * @module dsh-model-think-level/client/injection/create-card-pane
+ * This is the half {@link add-card} used to leave out. On an existing provider the same editor
+ * arrives through the official `settings.models.provider-card` slot, which the official card
+ * renders only inside its CATALOGUE half — so the custom-only card this plugin reduces it to had a
+ * tab bar whose 高级配置 button could never light up: nothing in that half carried a `.bre-headers`
+ * section for the takeover to reveal. This pane is that section, mounted at the same seat the bar
+ * is. The route the pane edits is the id the user is TYPING, which is the one thing about this
+ * card the settings document does not have yet — the card's own 保存 is what declares it. So the
+ * pane cannot write as the official card can: - the id is read off the live form (the panel's own
+ * label, never a position) and re-read on every keystroke, because the form's React state is not
+ * ours to subscribe to; - the rows are editable whether or not the id has been typed: a draft is
+ * held by the session ledger once it has a route to belong to, and until then it simply waits for
+ * the id — which the pane does NOT announce, because the id field is on the 供应商配置 tab of this same
+ * card and the official form already speaks for it; - once there is an id the editor runs in
+ * DEFERRED mode: it edits, and reports the draft to the session ledger, but the write happens when
+ * the route appears in the document — the proof the card's own create landed. The pane also asks,
+ * one keystroke in, whether that id was ALREADY declared, because only a route that was not can be
+ * this card's work. See {@link staged-headers} for why that is a gate and not a delay.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -51,37 +37,19 @@ import {
 } from './staged-headers.js'
 
 export interface CreateCardPaneProps {
-  /** The plugin's own mount inside this card; the bar resolves the card from it. */
   host: { readonly current: HTMLDivElement | null }
-  /** The write seam, for the editor's own settings read. */
   api: RemoteApi
-  /** The plugin's translator. */
   t: Translate
-  /** The official labels of the form's provider-id field, by locale. */
   routeIdLabels: () => readonly string[]
-  /** The session's deferred-header ledger. */
   staged: StagedHeadersState
 }
 
-/** One create card's pane: its bar, and the headers pane once there is a route. */
 export function CreateCardPane({ host, api, t, routeIdLabels, staged }: CreateCardPaneProps): ReactNode {
   const [route, setRoute] = useState<string>(() => readRoute(host.current, routeIdLabels))
-  /** The route the ledger currently holds a draft under. */
   const routeRef = useRef(route)
-  /** The last draft the editor reported, so a route the user retypes keeps it. */
   const draftRef = useRef<Record<string, string> | undefined>(undefined)
-  /** Routes whose baseline read this mount has already started. */
   const asking = useRef<Set<string>>(new Set())
-  /** Whether this mount has already said that a draft is waiting on an id. */
   const heldNotice = useRef(false)
-  /**
-   * The editor's callbacks, created once.
-   *
-   * They close over this component's refs and the session ledger, so they hold
-   * no render-time value, and a stable identity is what keeps the editor's
-   * report effect from running on every keystroke of the CARD (the pane
-   * re-renders on those, the draft does not change).
-   */
   const callbacks = useRef<DeferredHeaders | null>(null)
   if (callbacks.current === null) {
     callbacks.current = {
@@ -176,15 +144,11 @@ export function CreateCardPane({ host, api, t, routeIdLabels, staged }: CreateCa
 }
 
 /**
- * Ask the settings document whether `route` was already declared, and record the
- * answer on the session's ledger.
- *
- * The pane asks as soon as the id field holds anything — one keystroke in, long
- * before the card's own 保存 could declare a provider — because that answer is
- * what tells the drain whether a declaration it later sees is this card's doing
- * or another provider's that happens to share the id. A route already answered
- * for is never asked twice; a read that FAILS leaves the route unanswered, so the
- * next stage asks again rather than leaving the draft waiting on a route nobody
+ * The pane asks as soon as the id field holds anything — one keystroke in, long before the card's
+ * own 保存 could declare a provider — because that answer is what tells the drain whether a
+ * declaration it later sees is this card's doing or another provider's that happens to share the
+ * id. A route already answered for is never asked twice; a read that FAILS leaves the route
+ * unanswered, so the next stage asks again rather than leaving the draft waiting on a route nobody
  * will vouch for.
  */
 function askBaseline(
@@ -207,14 +171,10 @@ function askBaseline(
 }
 
 /**
- * The element whose typing can change the provider id: the panel this pane is
- * mounted in, widened to the create card around it.
- *
- * The id field is the official form's, and which half of the card renders it is
- * not something this pane may assume: the read is by label (never by position),
- * so the card-wide scope can only ever find the SAME field the panel scope
- * would — the difference is that it still finds it when the host puts that field
- * outside the custom half. Shared with the create card's key-list pane, which
+ * The id field is the official form's, and which half of the card renders it is not something this
+ * pane may assume: the read is by label (never by position), so the card-wide scope can only ever
+ * find the SAME field the panel scope would — the difference is that it still finds it when the
+ * host puts that field outside the custom half. Shared with the create card's key-list pane, which
  * needs the same live id for the same reason.
  */
 export function routeScopeOf(host: HTMLElement | null): HTMLElement | null {
@@ -223,8 +183,6 @@ export function routeScopeOf(host: HTMLElement | null): HTMLElement | null {
   return panel.parentElement?.closest<HTMLElement>('[class*="addCard"]') ?? panel
 }
 
-/** The provider id the card's form currently holds, read by the official label.
- * Shared with the create card's key-list pane. */
 export function readRoute(host: HTMLElement | null, routeIdLabels: () => readonly string[]): string {
   const panel = host?.parentElement
   if (panel === null || panel === undefined) return ''

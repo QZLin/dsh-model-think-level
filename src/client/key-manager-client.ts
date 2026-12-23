@@ -32,53 +32,38 @@ import { isRecord } from '../shared.js'
 import { isRouteProtocol, type RouteProtocol } from '../key-refs.js'
 import { loadKeyList, saveKeyList } from './key-list-store.js'
 
-/** One key row as the host reports it. */
 export interface KeyRow {
   /** Credential reference holding the value. */
   readonly ref: string
   /** Stored label; absent means "show the reference itself". */
   readonly alias?: string
-  /**
-   * Whether this key is switched into the routing pool (its row's circular
-   * check is lit). A switched-off key keeps its label, scope and protocol pin
-   * but signs nothing; being on is the default, so an answer without the
-   * field reads as on.
-   */
   readonly enabled: boolean
-  /** Whether the credential store holds a value; null when it could not say. */
   readonly configured: boolean | null
-  /**
-   * The stored value in the host's display form — a head, an ellipsis and a
-   * tail. Absent when the store would not let the value be read, so a row shows
-   * nothing rather than a made-up preview.
-   */
   readonly masked?: string
   /**
-   * The model ids this key serves, picked from the route's own added models.
-   * Absent means "unscoped": a catch-all that serves whatever is left.
+   * The model ids this key serves, picked from the route's own added models. Absent means
+   * "unscoped": a catch-all that serves whatever is left.
    */
   readonly models?: readonly string[]
   /**
-   * The wire protocol this key pins. Absent means "follow the provider's own
-   * protocol". A pinned protocol makes this key speak a different API shape than
-   * the rest of the route (e.g. one Anthropic key on an OpenAI route).
+   * The wire protocol this key pins. Absent means "follow the provider's own protocol". A pinned
+   * protocol makes this key speak a different API shape than the rest of the route (e.g. one
+   * Anthropic key on an OpenAI route).
    */
   readonly protocol?: RouteProtocol
   /**
-   * Whether the key's model scope was written by the probe rather than saved by
-   * hand. The panel says so, because every probe rewrites the scope against what
-   * each key actually lists — an edit here is honoured until the next sweep.
+   * Whether the key's model scope was written by the probe rather than saved by hand. The panel
+   * says so, because every probe rewrites the scope against what each key actually lists — an edit
+   * here is honoured until the next sweep.
    */
   readonly auto?: boolean
 }
 
-/** A protocol family's base URL as the host stores it (empty means unset). */
 export interface KeyEndpoints {
   readonly openai: string | null
   readonly anthropic: string | null
 }
 
-/** A successful answer: the whole list, in the host's order. */
 export interface KeyState {
   readonly ok: true
   readonly route: string
@@ -86,116 +71,62 @@ export interface KeyState {
   /** The exact reference added or reused by an add operation. */
   readonly addedRef?: string
   /**
-   * The models this route actually offers — the universe a key's scope is
-   * chosen from (the models already added to the provider, never its whole
-   * catalog). Absent when the route declares none yet.
+   * The models this route actually offers — the universe a key's scope is chosen from (the models
+   * already added to the provider, never its whole catalog). Absent when the route declares none
+   * yet.
    */
   readonly models?: readonly string[]
-  /** The provider's two base URLs, keyed by protocol family. */
   readonly endpoints: KeyEndpoints
-  /**
-   * Whether the host is probing this route's keys right now (the panel button's
-   * scope check). The panel follows it with a quiet poll until it clears, so
-   * the assignments the probe writes land on screen without a reopen.
-   */
   readonly probing?: boolean
 }
 
-/** A refused answer, carrying the host's own words when it sent any. */
 export interface KeyFailure {
   readonly ok: false
   readonly error?: string
 }
 
-/** What one call to the key route answers. */
 export type KeyAnswer = KeyState | KeyFailure
 
-/** A route's two base URLs, as the index file stores them (null when unset). */
 export interface RouteEndpointsAnswer {
   readonly ok: boolean
   readonly endpoints?: { readonly openai: string | null; readonly anthropic: string | null }
 }
 
-/** A route's balance endpoint, as the index file stores it (null when unset). */
 export interface RouteBalanceAnswer {
   readonly ok: boolean
   readonly endpoint?: string | null
-  /** The host's wording when the read was refused. */
   readonly error?: string
 }
 
-/** Read policy for the masked key list; omitted options always revalidate. */
 export interface KeyListOptions {
-  /** Reuse a successful masked answer for up to five seconds. */
   readonly preferCache?: boolean
 }
 
-/** The manager's transport, injectable so the panel can be tested without one. */
 export interface KeyManagerClient {
-  /** Read the provider's whole key list (fresh unless cache reuse is requested). */
   list(route: string, options?: KeyListOptions): Promise<KeyAnswer>
-  /**
-   * Read only the route's two addresses.
-   *
-   * The page's endpoint hydration needs nothing else, and asking for the whole
-   * list for it cost a settings read plus one credential resolve per key on
-   * every hydration -- once per provider card per second -- which is what put
-   * an opened card's own list behind that queue. Optional so a test double (or
-   * an older host) can keep answering from `list`.
-   */
   endpoints?(route: string): Promise<RouteEndpointsAnswer>
-  /**
-   * Read the route's configured balance endpoint.
-   *
-   * The provider card's balance row hydrates from this without touching the
-   * settings document or the credential store: it is one key-index read. A
-   * successful answer with `null`/no endpoint means "not configured", which is
-   * what keeps the provider row's balance chip absent.
-   */
   balanceEndpoint?(route: string): Promise<RouteBalanceAnswer>
-  /** The last successful masked list, for an immediate re-open paint. */
   cached?(route: string): KeyState | undefined
-  /** Store a new key and list it, returning the list it produced. */
   add(route: string, value: string, alias: string | undefined): Promise<KeyAnswer>
   /** Relabel one listed reference (undefined clears the label). */
   rename(route: string, ref: string, alias: string | undefined): Promise<KeyAnswer>
-  /** Replace the stored secret of one listed reference, keeping its name. */
   replace(route: string, ref: string, value: string): Promise<KeyAnswer>
   /** Forget one listed reference and its value. */
   remove(route: string, ref: string): Promise<KeyAnswer>
-  /** Set one key's model scope (undefined clears it back to the catch-all). */
   setScope(route: string, ref: string, models: readonly string[] | undefined): Promise<KeyAnswer>
-  /** Switch one key into or out of the routing pool. */
   reorder?(route: string, refs: readonly string[]): Promise<KeyAnswer>
   setEnabled(route: string, ref: string, enabled: boolean): Promise<KeyAnswer>
-  /** Pin one key's wire protocol (undefined clears it back to the route's own). */
   setProtocol(route: string, ref: string, protocol: RouteProtocol | undefined): Promise<KeyAnswer>
-  /**
-   * Set the protocol families' base URLs (undefined/empty clears that side).
-   * The whole set travels together — the host stores it as one replacement —
-   * so callers merge with what the store holds first.
-   */
   setEndpoints(route: string, openai: string | undefined, anthropic: string | undefined): Promise<KeyAnswer>
   /**
-   * Set (or clear, when blank) the route's balance endpoint.
-   *
-   * Kept apart from {@link setEndpoints}: the balance URL is display-only and
-   * must survive an address write from another card, just as the addresses must
-   * survive a balance edit.
+   * Kept apart from {@link setEndpoints}: the balance URL is display-only and must survive an
+   * address write from another card, just as the addresses must survive a balance edit.
    */
   setBalanceEndpoint?(route: string, endpoint: string): Promise<KeyAnswer>
-  /**
-   * Ask the host to probe every key of a multi-key route and check the
-   * probe-maintained scopes to what each key actually serves. The answer is
-   * the list as it stands when the run was queued — `probing` says the run is
-   * on, and the panel follows it to the assignments it writes.
-   */
   probe(route: string): Promise<KeyAnswer>
-  /** The stored value of one listed reference, or undefined. */
   reveal(route: string, ref: string): Promise<string | undefined>
 }
 
-/** The host's wording for a refusal, if it sent one. */
 function messageOf(body: Record<string, unknown>): string | undefined {
   for (const field of ['error', 'message'] as const) {
     const value = body[field]
@@ -204,7 +135,6 @@ function messageOf(body: Record<string, unknown>): string | undefined {
   return undefined
 }
 
-/** The model ids on one row, or undefined when the host reported none. */
 function modelsOf(value: unknown): readonly string[] | undefined {
   if (!Array.isArray(value)) return undefined
   const models: string[] = []
@@ -214,7 +144,6 @@ function modelsOf(value: unknown): readonly string[] | undefined {
   return models
 }
 
-/** One row, or undefined when the payload is not one. */
 function rowOf(value: unknown): KeyRow | undefined {
   if (!isRecord(value)) return undefined
   const ref = value['ref']
@@ -237,7 +166,6 @@ function rowOf(value: unknown): KeyRow | undefined {
   }
 }
 
-/** A list answer, or undefined when the payload is not one. */
 function stateOf(body: Record<string, unknown>): KeyState | undefined {
   const entries = body['entries']
   if (!Array.isArray(entries)) return undefined
@@ -263,12 +191,6 @@ function stateOf(body: Record<string, unknown>): KeyState | undefined {
   }
 }
 
-/**
- * Read one answer, whatever the status was.
- *
- * The host answers its refusals with a 4xx and a body, so the body is read
- * either way: the status alone would throw away the only copy of the reason.
- */
 async function answerOf(response: Response): Promise<KeyAnswer> {
   let body: unknown
   try {
@@ -285,7 +207,6 @@ async function answerOf(response: Response): Promise<KeyAnswer> {
   return error === undefined ? { ok: false } : { ok: false, error }
 }
 
-/** One call to the key route: a GET with no payload, a POST with one. */
 async function request(route: string, payload?: Record<string, unknown>): Promise<KeyAnswer> {
   const url = `${KEY_INDEX_PATH}?route=${encodeURIComponent(route)}`
   try {
@@ -319,14 +240,6 @@ const KEY_LISTS = new Map<string, KeyListCache>()
 const KEY_LIST_CACHE_LIMIT = 64
 const KEY_LIST_FRESH_MS = 5_000
 
-/**
- * The cache slot for a route, hydrated from disk the first time this page asks.
- *
- * `updatedAt` stays 0 even when a stored list was found: the restored entries
- * are what the panel paints first, not an answer this page has validated, so
- * the mount read always revalidates. A later write (or a read answer) stamps
- * the real time and from then on the five-second gate applies as before.
- */
 function listCache(route: string): KeyListCache {
   const known = KEY_LISTS.get(route)
   if (known !== undefined) return known
@@ -340,13 +253,10 @@ function listCache(route: string): KeyListCache {
 }
 
 /**
- * The last successful list, whatever its age.
- *
- * The panel paints this on mount and revalidates in the background, so a
- * re-opened card never waits on a fresh read to show something. Age is
- * deliberately not consulted: a 60-second gate here is what left an expansion
- * past it staring at the loading line for as long as the fresh read took, when
- * the list it painted a minute ago is still the best available answer.
+ * The panel paints this on mount and revalidates in the background, so a re-opened card never
+ * waits on a fresh read to show something. Age is deliberately not consulted: a 60-second gate
+ * here is what left an expansion past it staring at the loading line for as long as the fresh read
+ * took, when the list it painted a minute ago is still the best available answer.
  */
 function cachedList(route: string): KeyState | undefined {
   return listCache(route).state
@@ -391,13 +301,6 @@ async function changeKeys(route: string, payload: Record<string, unknown>): Prom
   return answer
 }
 
-/**
- * Ask the host for one route's two addresses and nothing else.
- *
- * Costs the host a single index-file read: no settings describe, no credential
- * resolve. The endpoint hydration runs this once per visible card per second,
- * so what it leaves out matters more than what it asks for.
- */
 async function routeEndpoints(route: string): Promise<RouteEndpointsAnswer> {
   try {
     const response = await fetch(
@@ -421,12 +324,6 @@ async function routeEndpoints(route: string): Promise<RouteEndpointsAnswer> {
   }
 }
 
-/**
- * Ask the host for one route's balance endpoint and nothing else.
- *
- * One index-file read and no credential work, so the provider card can hydrate
- * its balance row on the same throttle as the address rows.
- */
 async function routeBalance(route: string): Promise<RouteBalanceAnswer> {
   try {
     const response = await fetch(
@@ -445,7 +342,6 @@ async function routeBalance(route: string): Promise<RouteBalanceAnswer> {
   }
 }
 
-/** The live client: same-origin fetch against the host's route. */
 export const httpKeyManagerClient: KeyManagerClient = {
   list: listKeys,
   endpoints: routeEndpoints,

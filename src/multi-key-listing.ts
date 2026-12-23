@@ -1,74 +1,36 @@
 /**
- * One model catalogue from a route's several keys.
- *
- * A provider route may hold more than one key, and the keys need not see the
- * same models: an Anthropic-pinned key answers a different listing than the
- * OpenAI-family one, and a gateway can give two OpenAI keys different quotas
- * while advertising different catalogues. Probing each key separately answers
- * "what does THIS key serve" — the question routing needs — but a picker and a
- * "detect models" button both ask the other question: "what does this provider
- * serve at all?". This module answers that one by keeping, per model, the keys
- * that advertised it.
- *
- * Two rules are inherited from the gateway practice this mirrors (magpie's
- * `fetchPerKey`):
- * - a model advertised by several keys is ONE model, listing every key that
- *   serves it;
- * - a key whose listing could not be read this time keeps the models it was
- *   last seen serving, instead of making them disappear from the catalogue
- *   (those models are reported as `retained`, so a caller can say the scope is
- *   stale rather than fresh).
- *
- * The catalogue reads in one natural id order (`numeric` collation, so a model
- * family keeps version order), not in the order the keys were asked: a
- * catalogue assembled key by key would read as one key's list with the next
- * key's extras appended, scattering one letter across both ends.
- *
- * Probing is the caller's job: {@link collectKeyListings} only bounds how many
- * probes run at once and merges what comes back, so the fetch overlay and every
- * other catalogue reader share one merge.
- *
- * @module dsh-model-think-level/multi-key-listing
+ * A provider route may hold more than one key, and the keys need not see the same models: an
+ * Anthropic-pinned key answers a different listing than the OpenAI-family one, and a gateway can
+ * give two OpenAI keys different quotas while advertising different catalogues. Probing each key
+ * separately answers "what does THIS key serve" — the question routing needs — but a picker and a
+ * "detect models" button both ask the other question: "what does this provider serve at all?".
+ * This module answers that one by keeping, per model, the keys that advertised it. Two rules are
+ * inherited from the gateway practice this mirrors (magpie's `fetchPerKey`): - a model advertised
+ * by several keys is ONE model, listing every key that serves it; - a key whose listing could not
+ * be read this time keeps the models it was last seen serving, instead of making them disappear
+ * from the catalogue (those models are reported as `retained`, so a caller can say the scope is
+ * stale rather than fresh).
  */
 
 import type { KeyProbeResult } from './key-probe.js'
 
-/** How many probes run at once unless the caller says otherwise. */
 export const DEFAULT_PROBE_CONCURRENCY = 4
 
-/**
- * How model ids read in the merged catalogue. `numeric` keeps a family in
- * version order (`glm-4.5` before `glm-4.6`), and `en` pins the alphabet so the
- * order does not drift with the host's locale.
- */
 const MODEL_ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
-/** One model in the merged catalogue and the keys that advertised it. */
 export interface MergedModel {
   readonly id: string
-  /** The keys whose listing named this model, in key-list order. */
   readonly keys: readonly string[]
 }
 
-/** A route's whole catalogue, merged across the keys that were asked. */
 export interface MergedListing {
-  /** The models, in natural id order, each naming its keys. */
   readonly models: readonly MergedModel[]
-  /** Just the ids, in the same order (what a picker or a patch needs). */
   readonly ids: readonly string[]
-  /** Keys that answered this pass. */
   readonly answered: readonly string[]
-  /**
-   * Keys whose probe produced no scope at all. When a last-known scope exists
-   * for one of them, its models are still in the catalogue and the key is
-   * reported here — the caller decides whether "stale" is worth saying.
-   */
   readonly unreadable: readonly string[]
-  /** Keys whose models came from their last-known scope rather than this pass. */
   readonly retained: readonly string[]
 }
 
-/** Normalized model ids of one stored scope (blank ids dropped, order kept). */
 function idsOf(models: readonly string[] | undefined): string[] {
   if (models === undefined) return []
   const out: string[] = []
@@ -82,16 +44,6 @@ function idsOf(models: readonly string[] | undefined): string[] {
   return out
 }
 
-/**
- * Fold per-key probe results into one catalogue.
- *
- * A key with `models === undefined` did not answer; its last-known scope (when
- * one is supplied) keeps its models in the catalogue and marks it `retained`.
- * Without such a scope the key simply contributes nothing to this pass.
- * @param results - one result per key, in key-list order.
- * @param lastKnown - the scopes the keys were seen serving before this pass.
- * @returns the merged catalogue and the per-key bookkeeping.
- */
 export function mergeKeyListings(
   results: readonly KeyProbeResult[],
   lastKnown?: ReadonlyMap<string, readonly string[]>,
@@ -141,21 +93,11 @@ export function mergeKeyListings(
   }
 }
 
-/** What one collection run needs from its caller. */
 export interface CollectKeyListingsOptions<Key> {
-  /** The keys to ask, in the order the catalogue should read. */
   readonly keys: readonly Key[]
-  /** Ask one key for its listing (the overlay's per-key probe). */
   readonly probe: (key: Key) => Promise<KeyProbeResult>
-  /**
-   * The ref a key is known by. When given, a probe that THROWS is recorded as
-   * that key having no answer (so its last-known scope still survives); without
-   * it a throwing probe simply contributes nothing.
-   */
   readonly refOf?: (key: Key) => string
-  /** How many probes may be in flight; at least 1. Defaults to 4. */
   readonly concurrency?: number
-  /** The scopes the keys were seen serving before this pass. */
   readonly lastKnown?: ReadonlyMap<string, readonly string[]>
 }
 

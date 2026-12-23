@@ -17,17 +17,10 @@
  * @module dsh-model-think-level/client/provider-order
  */
 
-/** localStorage key (own namespace; the upstream plugin's keys stay untouched). */
 export const PROVIDER_ORDER_KEY = 'dsh-model-think-level.provider-order'
 
-/**
- * The two routes the official Models page always pins to the top, in this
- * order (its own `joinProviderDirectory` sort, matched here so the composer
- * switcher mirrors the page before the user has dragged anything).
- */
 const PINNED: readonly string[] = ['deepseek-account', 'deepseek-official']
 
-/** Parse a stored/announced payload into a usable id sequence. */
 export function parseProviderOrder(raw: string | null): readonly string[] {
   if (raw === null) return []
   try {
@@ -39,7 +32,6 @@ export function parseProviderOrder(raw: string | null): readonly string[] {
   }
 }
 
-/** Drop empty and repeated ids, keeping the first occurrence's position. */
 function dedupe(ids: readonly string[]): string[] {
   const seen = new Set<string>()
   const kept: string[] = []
@@ -71,16 +63,10 @@ function sameOrder(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((id, index) => id === right[index])
 }
 
-/**
- * Snapshot the current sequence. The returned array identity is stable until
- * the order changes, which is what makes it a legal `useSyncExternalStore`
- * snapshot.
- */
 export function providerOrder(): readonly string[] {
   return order
 }
 
-/** Save the sequence (persisted immediately; a failed write keeps the session value). */
 export function setProviderOrder(next: readonly string[]): void {
   const deduped = dedupe(next)
   if (sameOrder(order, deduped)) return
@@ -93,7 +79,6 @@ export function setProviderOrder(next: readonly string[]): void {
   notify()
 }
 
-/** Apply a sequence incoming from another tab (no persist: the writer already stored it). */
 export function syncProviderOrder(next: readonly string[]): void {
   const deduped = dedupe(next)
   if (sameOrder(order, deduped)) return
@@ -101,17 +86,11 @@ export function syncProviderOrder(next: readonly string[]): void {
   notify()
 }
 
-/** Subscribe to order changes; returns the disposer. */
 export function subscribeProviderOrder(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
 
-/**
- * The order the official Models page itself renders `ids` in: the two pinned
- * routes first, everything else in the order it arrived (a stable sort, exactly
- * like the page's `toSorted`).
- */
 export function baseProviderOrder(ids: readonly string[]): readonly string[] {
   const rank = (id: string): number => {
     const pinned = PINNED.indexOf(id)
@@ -148,19 +127,10 @@ export function mergeProviderOrder(
   return merged
 }
 
-/**
- * The effective order of `ids`: the dragged sequence where it applies, the
- * official page's own order everywhere else.
- */
 export function resolveProviderOrder(ids: readonly string[]): readonly string[] {
   return mergeProviderOrder(baseProviderOrder(ids), providerOrder())
 }
 
-/**
- * Move `item` so it ends up at index `toIndex` of the result. The index is
- * interpreted against the RESULT, not the input, so a caller that derived it
- * from the row the pointer is over lands where the user pointed.
- */
 export function moveToIndex<T>(items: readonly T[], item: T, toIndex: number): T[] {
   const from = items.indexOf(item)
   if (from < 0) return [...items]

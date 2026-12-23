@@ -1,30 +1,14 @@
 /**
- * The failure-detail seat: re-reads the session's durable events and puts a
- * quiet 「查看详情」 button at the end of each OFFICIAL failure row.
- *
- * Why the seat exists at all: the Chat row for a failed turn is drawn from a
- * projection that deliberately blanks the provider message for `AUTH`
- * (`displayFailure()` in `dsh-client-ui-trajectory` — "safe for Chat"), and the
- * DSH error code is then swapped for a fixed label. The ORIGINAL text is still
- * in the stream this page already holds — `turn/end → data.reason.error.
- * {message, code}` — so nothing here guesses: the popover shows exactly what
- * the provider answered, including the HTTP status and traceId.
- *
- * Two rules keep this neighbouring the official row instead of fighting it:
- *   - the button rides the row's message span as a text run (a grid item would
- *     be pushed onto a second line by the row's three-column template);
- *   - every colour comes from this plugin's `--bre-*` theme vars, so the seat
- *     and the popover follow whichever theme the shell is in.
- *
- * @module dsh-model-think-level/client/injection/error-detail
+ * Two rules keep this neighbouring the official row instead of fighting it: - the button rides the
+ * row's message span as a text run (a grid item would be pushed onto a second line by the row's
+ * three-column template); - every colour comes from this plugin's `--bre-*` theme vars, so the
+ * seat and the popover follow whichever theme the shell is in.
  */
 
 import { currentSessionId, type SessionsLike, type UiSessionLike } from './session-directory.js'
 
-/** The copy face this module needs (a keyed translator). */
 type Copy = (key: string, params?: Record<string, unknown>) => string
 
-/** Structural faces: the client kernel is not imported at runtime. */
 interface DurableEventLike {
   readonly type?: string
   readonly seq?: number
@@ -50,39 +34,27 @@ interface SessionsBindingLike extends SessionsLike {
   binding?(id: string): BindingLike | undefined
 }
 
-/** What this module needs from the plugin context. */
 export interface ErrorDetailContext {
   get?(name: string): unknown
 }
 
-/** Dependencies of the seat. */
 export interface ErrorDetailDeps {
-  /** The client root context (only `get` is used). */
   ctx: ErrorDetailContext
-  /** The bound translator. */
   t: Copy
 }
 
-/** The seat's face. */
 export interface ErrorDetail {
-  /** Remove the buttons, the popover and every listener. */
   dispose: () => void
 }
 
-/** One failure, reduced to what the popover shows. */
 interface FailureView {
   sessionId: string
   seq: number
-  /** DSH's own classification (AUTH / QUOTA / RATE_LIMIT / …). */
   code: string
-  /** HTTP status parsed off the provider message, when it carries one. */
   http?: number
-  /** The provider's human message. */
   reason: string
-  /** The provider's machine code (MODEL_ACCESS_DENIED, …). */
   providerCode?: string
   traceId?: string
-  /** The untouched upstream text. */
   raw: string
 }
 
@@ -92,25 +64,12 @@ const SECRET_PATTERNS: readonly [RegExp, string][] = [
   [/\bBearer\s+[A-Za-z0-9._-]{10,}/gi, 'Bearer ***'],
 ]
 
-/**
- * Mask anything key-shaped: this seat shows text the product chose to hide, and
- * the reason it hid it (a provider echoing the credential back) is real.
- * @param text - the upstream message.
- * @returns the message with credential-shaped runs replaced.
- */
 export function redact(text: string): string {
   let out = String(text ?? '')
   for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement)
   return out
 }
 
-/**
- * Split `403: {"code":…}` into status / payload / readable reason.
- * @param error - the durable `reason.error`.
- * @param sessionId - owning session.
- * @param seq - the `turn/end` sequence.
- * @returns the projected failure.
- */
 export function projectFailure(
   error: { message?: unknown; code?: unknown },
   sessionId: string,
@@ -151,7 +110,6 @@ export function projectFailure(
 
 const keyOf = (failure: FailureView): string => `${failure.sessionId}:${failure.seq}`
 
-/** Every `turn/end` failure of one event window, oldest first. */
 function collectFailures(source: EventSourceLike, sessionId: string): FailureView[] {
   let entries: readonly EventEntryLike[] = []
   try {
@@ -186,10 +144,6 @@ const CODE_SELECTOR = 'code[class*="turnErrorCode"]'
 const MESSAGE_SELECTOR = '[class*="turnErrorMessage"]'
 const BUTTON_ATTR = 'data-bre-error-detail'
 
-/**
- * The fixed labels the client substitutes for these codes. Used to recognise a
- * wrapped row (its message span shows exactly this and nothing else).
- */
 const OFFICIAL_LABELS: Readonly<Record<string, string>> = {
   AUTH: 'API 密钥无效',
   QUOTA: '额度不足',
@@ -204,7 +158,6 @@ function textOf(row: HTMLElement, selector: string): string {
   return (node?.textContent ?? '').trim()
 }
 
-/** The row's own message text, with our appended button label excluded. */
 function messageText(row: HTMLElement): string {
   const node = row.querySelector<HTMLElement>(MESSAGE_SELECTOR)
   if (node === null) return ''
@@ -216,7 +169,6 @@ function messageText(row: HTMLElement): string {
   return out.trim()
 }
 
-/** Pair one official row with one durable failure; a row is used at most once. */
 function matchFailure(row: HTMLElement, failures: readonly FailureView[], used: ReadonlySet<string>): FailureView | undefined {
   if (failures.length === 0) return undefined
   const code = textOf(row, CODE_SELECTOR)
@@ -271,11 +223,6 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/**
- * Build the seat.
- * @param deps - the plugin context and translator.
- * @returns the {@link ErrorDetail} face.
- */
 export function createErrorDetail(deps: ErrorDetailDeps): ErrorDetail {
   const { ctx, t } = deps
   let failures: readonly FailureView[] = []
@@ -311,7 +258,6 @@ export function createErrorDetail(deps: ErrorDetailDeps): ErrorDetail {
     return row
   }
 
-  /** The official row's own wording, quoted back so the wrap is obvious. */
   const officialText = (code: string, shown: string): string => {
     const known = OFFICIAL_LABELS[code]
     if (known === undefined) return `${shown} — ${t('errorDetailUnwrapped')}`
@@ -437,22 +383,18 @@ export function createErrorDetail(deps: ErrorDetailDeps): ErrorDetail {
   // -------------------------------------------------------------------------
 
   /**
-   * A row can only be dressed when there is a failure to pair it with: with an
-   * empty `failures` list the scan below cannot add, update or remove anything,
-   * so the whole pass is dead work. That matters because `scheduleDecorate` is
-   * fed by a `document.body` observer, which fires on every keystroke in the
-   * composer — the fast return keeps typing off the document walk entirely, and
-   * the sweep is O(1) on a transcript with no failures.
-   *
-   * The live-button check covers the one case where an empty `failures` list
-   * still has DOM to look at: a switch of session leaves our buttons behind in
-   * a transcript the client has not repainted yet. It reads this module's own
-   * set rather than `querySelector('[data-bre-error-detail]')`, because that
-   * attribute selector still walks every element (0.3–0.7 ms on a long chat).
+   * A row can only be dressed when there is a failure to pair it with: with an empty `failures`
+   * list the scan below cannot add, update or remove anything, so the whole pass is dead work.
+   * That matters because `scheduleDecorate` is fed by a `document.body` observer, which fires on
+   * every keystroke in the composer — the fast return keeps typing off the document walk entirely,
+   * and the sweep is O(1) on a transcript with no failures. The live-button check covers the one
+   * case where an empty `failures` list still has DOM to look at: a switch of session leaves our
+   * buttons behind in a transcript the client has not repainted yet. It reads this module's own
+   * set rather than `querySelector('[data-bre-error-detail]')`, because that attribute selector
+   * still walks every element (0.3–0.7 ms on a long chat).
    */
   const buttons = new Set<HTMLButtonElement>()
 
-  /** Whether a button this module inserted is still in the document. */
   const hasLiveButton = (): boolean => {
     for (const button of buttons) if (button.isConnected) return true
     // Every one was detached by an official repaint: forget them for good.
@@ -490,7 +432,6 @@ export function createErrorDetail(deps: ErrorDetailDeps): ErrorDetail {
     }
   }
 
-  /** Coalesce burst mutations from the transcript renderer. */
   const scheduleDecorate = (): void => {
     if (decorateTimer !== undefined) return
     decorateTimer = window.setTimeout(() => {

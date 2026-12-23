@@ -1,21 +1,3 @@
-/**
- * Request-level header bridge for the pi-ai-backed Harness adapter.
- *
- * The model-list probe has its own direct fetch path, but conversation requests
- * are assembled inside dsh-llm-pi-ai and then passed to pi-ai's Models service.
- * pi-ai exposes `transformHeaders` exactly after auth and request headers have
- * been merged, so it is the right place to restore the profile values that the
- * Harness attribution layer reserves (most visibly `user-agent`).
- *
- * dsh-llm-pi-ai does not expose its private Models collection through a public
- * plugin API. Its adapter is nevertheless registered in the public llm runtime,
- * and the runtime object keeps that registration in a normal `adapters` Map. The
- * bridge uses a narrow structural adapter of that implementation detail and
- * fails open for other adapters or older runtimes.
- *
- * @module dsh-model-think-level/headers-pi-ai
- */
-
 import { isRecord } from './shared.js'
 import {
   CLAUDE_CODE_SYSTEM_TEXT,
@@ -35,30 +17,19 @@ import {
 } from './key-route-core.js'
 import { endpointFamilyOf, type RouteProtocol } from './key-refs.js'
 
-/**
- * The protocol a key actually dispatches on this route, and how much the model
- * costs there, are decided by the one plan both seams share — see
- * `planKeys` in the routing module. Nothing here ranks keys on its own: a second
- * ordering would only be able to disagree with the wire the plan chose.
- */
-
 /** What a key resolver is told about the request it must sign and dispatch. */
 export interface PiAiKeyContext {
-  /** The provider route whose profile claims this request. */
   readonly route: string
-  /** The model id the request names, when it could be read. */
   readonly model: string | undefined
 }
 
-/** A live route index shared with the fetch overlay, plus optional key routing. */
 export interface PiAiHeaderSource {
   current: HeaderIndex
   /**
-   * undefined means this route has no key configuration; [] is a managed
-   * empty pool and must never reuse the original signature.
-   * Optional live key resolver. When present, the proxy picks the best-ranked
-   * key that may sign this request and dispatches it once through its resolved
-   * wire protocol and endpoint.
+   * undefined means this route has no key configuration; [] is a managed empty pool and must never
+   * reuse the original signature. Optional live key resolver. When present, the proxy picks the
+   * best-ranked key that may sign this request and dispatches it once through its resolved wire
+   * protocol and endpoint.
    */
   keys?: (context: PiAiKeyContext) => Promise<readonly KeyCandidate[] | undefined>
 }
@@ -81,20 +52,8 @@ type ContextNormalizer = (context: unknown) => unknown
 let CONTEXT_NORMALIZER: Promise<ContextNormalizer | undefined> | undefined
 
 /**
- * The runtime's context normaliser, when this pi-ai ships one.
- *
- * `Models.streamSimple` folds a legacy `{ systemPrompt, messages, tools }`
- * context into the transcript shape before it dispatches (`normalizeContext`
- * folds both the prompt and the tool declarations into the leading system
- * message). A key that speaks another protocol has to reach that protocol's
- * module DIRECTLY, which bypasses the fold: the implementation then reads tool
- * declarations from the transcript only, so `context.tools` is invisible and
- * the request goes out with NO tools at all. The model answers as if it had
- * none — one text block, `stop`, `end_turn` — and the whole agent loop stalls
- * after a single request.
- *
- * Older pi-ai builds have no `utils/transcript` subpath; those implementations
- * still read `context.tools`, so the legacy context must be left untouched.
+ * Older pi-ai builds have no `utils/transcript` subpath; those implementations still read
+ * `context.tools`, so the legacy context must be left untouched.
  */
 function loadContextNormalizer(): Promise<ContextNormalizer | undefined> {
   if (CONTEXT_NORMALIZER !== undefined) return CONTEXT_NORMALIZER
@@ -112,7 +71,6 @@ function loadContextNormalizer(): Promise<ContextNormalizer | undefined> {
   return CONTEXT_NORMALIZER
 }
 
-/** Fold a legacy context once per request object; a no-op on transcript input. */
 const NORMALIZED_CONTEXTS = new WeakMap<object, unknown>()
 
 async function normalizeDispatchedContext(context: unknown): Promise<unknown> {
@@ -129,15 +87,11 @@ async function normalizeDispatchedContext(context: unknown): Promise<unknown> {
 }
 
 /**
- * Load one pi-ai protocol implementation on demand.
- *
- * A route in the Harness binds exactly ONE protocol for every model, and the
- * adapter's provider dispatches by that single implementation regardless of
- * `model.api` — so a key that must speak a DIFFERENT protocol needs the proxy to
- * reach that protocol's `streamSimple` directly. The modules are external to this
- * bundle (they ship with the runtime) and are cached by the host's import cache;
- * we additionally memoise the promise so a re-dispatch never re-awaits a cold
- * import twice.
+ * A route in the Harness binds exactly ONE protocol for every model, and the adapter's provider
+ * dispatches by that single implementation regardless of `model.api` — so a key that must speak a
+ * DIFFERENT protocol needs the proxy to reach that protocol's `streamSimple` directly. The modules
+ * are external to this bundle (they ship with the runtime) and are cached by the host's import
+ * cache; we additionally memoise the promise so a re-dispatch never re-awaits a cold import twice.
  */
 function loadProtocol(protocol: RouteProtocol): Promise<ProtocolStreams> {
   let pending = PROTOCOL_CACHE.get(protocol)
@@ -206,13 +160,10 @@ function routeOverrideOf(source: PiAiHeaderSource, model: unknown): HeaderOverri
 }
 
 /**
- * The preset's identity headers layered under the caller's own values.
- *
- * Every ordinary name keeps whatever the adapter or the route already set; only
- * the identity's own markers are added when absent. `user-agent` is the
- * exception and is always forced — it is the header the whole identity is
- * judged by, and the Harness attribution layer otherwise rewrites it. Route
- * headers are merged on top by the caller, so a hand-written value still wins.
+ * Every ordinary name keeps whatever the adapter or the route already set; only the identity's own
+ * markers are added when absent. `user-agent` is the exception and is always forced — it is the
+ * header the whole identity is judged by, and the Harness attribution layer otherwise rewrites it.
+ * Route headers are merged on top by the caller, so a hand-written value still wins.
  */
 function withCamouflageHeaders(merged: ProviderHeaders, preset: CamouflagePreset): ProviderHeaders {
   const identity = camouflageHeaders(preset)
@@ -226,11 +177,9 @@ function withCamouflageHeaders(merged: ProviderHeaders, preset: CamouflagePreset
 }
 
 /**
- * Put the Claude Code identity at the front of a context's system prompt.
- *
- * Only the protocol-switch path needs this: there pi-ai re-encodes the body
- * itself, so the JSON patch in `camouflage.ts` never sees it. A context whose
- * prompt is not a plain string is left alone rather than guessed at.
+ * Only the protocol-switch path needs this: there pi-ai re-encodes the body itself, so the JSON
+ * patch in `camouflage.ts` never sees it. A context whose prompt is not a plain string is left
+ * alone rather than guessed at.
  */
 function withClaudeIdentityContext<T>(context: T): T {
   if (!isRecord(context)) return context
@@ -437,13 +386,11 @@ function snapshotProxyOf(snapshot: ObjectLike, source: PiAiHeaderSource): Object
   })
 }
 
-/** Handle returned for one adapter patch. */
 export interface PiAiHeaderTransformHandle {
   readonly active: boolean
   dispose(): void
 }
 
-/** Install the request-level transform on one pi-ai-shaped adapter. */
 export function installPiAiHeaderTransform(adapter: unknown, source: PiAiHeaderSource): PiAiHeaderTransformHandle {
   const target = objectOf(adapter)
   if (target === undefined || typeof target['current'] !== 'function') return noOpHandle()
@@ -491,7 +438,6 @@ export function installPiAiHeaderTransform(adapter: unknown, source: PiAiHeaderS
   }
 }
 
-/** Diagnostic snapshot of the bridge's live attach state. */
 export interface PiAiHeaderBridgeState {
   runtimeFound: boolean
   registerPatched: boolean
@@ -503,9 +449,9 @@ export interface PiAiHeaderBridgeState {
 }
 
 /**
- * Describe what the bridge is currently attached to. Read-only; used by the
- * probe route's `?diag=1` arm to make the request-header takeover observable
- * from the running host instead of only from a test harness.
+ * Describe what the bridge is currently attached to. Read-only; used by the probe route's
+ * `?diag=1` arm to make the request-header takeover observable from the running host instead of
+ * only from a test harness.
  */
 export function describePiAiHeaderState(llm: unknown, source: PiAiHeaderSource): PiAiHeaderBridgeState {
   const runtime = runtimeObjectOf(llm)
@@ -537,10 +483,6 @@ export function describePiAiHeaderState(llm: unknown, source: PiAiHeaderSource):
   }
 }
 
-/**
- * Install the bridge on every current pi-ai-shaped registration and expose a
- * refresh for the runtime's `llm/adapters-updated` event.
- */
 export interface PiAiHeaderTransformsHandle {
   refresh(): void
   dispose(): void

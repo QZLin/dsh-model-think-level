@@ -1,21 +1,5 @@
-/**
- * The `/生图` host command (the explicit entry beside the wire dispatch).
- *
- * Registered on the HOST side on purpose: the client's `commandUi.register`
- * can only run a no-argument action — a command that reads parameters would
- * fall through to `remote.commands.execute` and answer "unknown or malformed
- * command". The host-side `ctx.commands.register` with an `input.hint` is the
- * shape the built-in command plugins use (the dsh-command-goal precedent).
- *
- * The handler is a thin argument parser over the SHARED generation core —
- * the same `generateImage` the native `generate_image` tool calls.
- *
- * @module dsh-model-think-level/image/command
- */
-
 import { GenerateError, generateImage, type GenerateDeps, type GenerateResult } from './generate.js'
 
-/** The host `commands` service, typed structurally (no new dependency). */
 export interface CommandsServiceLike {
   register(contribution: {
     definitionId: string
@@ -26,13 +10,10 @@ export interface CommandsServiceLike {
   }): unknown
 }
 
-/** The plugin's command definition id (the built-ins' `@deepseek-ai/<pkg>:<name>` spelling). */
 export const IMAGEGEN_DEFINITION_ID = '@deepseek-ai/dsh-model-think-level:imagegen'
 
-/** The hint the slash menu shows under the command. */
 export const IMAGEGEN_HINT = '[<模型>] [--size 1024x1024] [--quality high] [--n 1] [--参考图 <路径>] <提示词>'
 
-/** One parsed invocation. */
 export interface ImagegenArgs {
   readonly model?: string
   readonly size?: string
@@ -43,11 +24,9 @@ export interface ImagegenArgs {
 }
 
 /**
- * Parse one `/生图` argument string. Tolerant on purpose: the model may be
- * omitted (the config default applies), an unknown option is reported (with
- * the accepted spellings — never silently ignored), and everything that is
- * neither option nor model is the prompt.
- * @throws Error naming the mistake and the accepted options.
+ * Parse one `/生图` argument string. Tolerant on purpose: the model may be omitted (the config
+ * default applies), an unknown option is reported (with the accepted spellings — never silently
+ * ignored), and everything that is neither option nor model is the prompt.
  */
 export function parseImagegenArgs(text: string, knownModels: readonly string[] = []): ImagegenArgs {
   const options = new Set(['--size', '--quality', '--n', '--参考图', '--ref'])
@@ -107,11 +86,10 @@ export function parseImagegenArgs(text: string, knownModels: readonly string[] =
 }
 
 /**
- * What the handler needs: the live model ids (for argument disambiguation),
- * the generation deps, and an optional echo face for the session the command
- * ran in. The echo is best-effort — the command's return value is the
- * contract the host consumes; a session write is attempted only when the
- * invocation carries a session that exposes one.
+ * What the handler needs: the live model ids (for argument disambiguation), the generation deps,
+ * and an optional echo face for the session the command ran in. The echo is best-effort — the
+ * command's return value is the contract the host consumes; a session write is attempted only when
+ * the invocation carries a session that exposes one.
  */
 export interface ImagegenDeps {
   readonly modelIds: () => readonly string[]
@@ -119,7 +97,7 @@ export interface ImagegenDeps {
   readonly generateDeps: GenerateDeps
   /** Best-effort session echo (guarded; never throws into the command). */
   readonly echo?: (invocation: unknown, text: string, filePath: string) => void
-}/** Run one parsed invocation through the shared core and shape the result. */
+}
 export async function executeImagegen(
   deps: ImagegenDeps,
   parsed: ImagegenArgs,
@@ -154,10 +132,9 @@ export async function executeImagegen(
 }
 
 /**
- * The invocation face the host hands the handler, narrowed to what this
- * command reads. `text` carries the arguments after the command word; the
- * exact field is spelled several ways across host versions, so each common
- * one is tried (in order) and the first non-empty wins.
+ * The invocation face the host hands the handler, narrowed to what this command reads. `text`
+ * carries the arguments after the command word; the exact field is spelled several ways across
+ * host versions, so each common one is tried (in order) and the first non-empty wins.
  */
 export function invocationTextOf(invocation: unknown): string {
   if (typeof invocation === 'object' && invocation !== null) {
@@ -169,7 +146,6 @@ export function invocationTextOf(invocation: unknown): string {
   return ''
 }
 
-/** Register the command. @returns undefined when the host has no commands service. */
 export function registerImagegenCommand(
   commands: CommandsServiceLike | undefined,
   deps: ImagegenDeps,
