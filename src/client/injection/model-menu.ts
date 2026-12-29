@@ -42,7 +42,9 @@ function seatTriggerCandidates(card: HTMLElement): HTMLButtonElement[] {
 function isMenuSurface(el: Element | null | undefined): el is HTMLElement {
   if (el === null || el === undefined) return false
   const role = el.getAttribute('role')
-  return role === 'menu' || role === 'group'
+  // DSH 0.4 stamps the composer model popover with `data-model-menu`; keeping
+  // it as an accepted marker makes the finder resilient to pane role changes.
+  return role === 'menu' || role === 'group' || el.hasAttribute('data-model-menu')
 }
 
 /**
@@ -92,7 +94,7 @@ export function findModelMenu(doc: Document = document): HTMLElement | undefined
   // on, so structure is the only thing standing between it and an unrelated
   // `role="group"` block that happens to sit after a menu trigger.
   const scope = seatAnchorOf(card) ?? card
-  for (const menu of Array.from(scope.querySelectorAll<HTMLElement>('[role="menu"], [role="group"]'))) {
+  for (const menu of Array.from(scope.querySelectorAll<HTMLElement>('[role="menu"], [role="group"], [data-model-menu]'))) {
     if (!menu.previousElementSibling?.matches('button[aria-haspopup="menu"]')) continue
     if (!isMenuSurface(menu)) continue
     if (menu.getAttribute('role') === 'group'

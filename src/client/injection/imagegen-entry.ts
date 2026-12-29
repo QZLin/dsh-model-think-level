@@ -39,12 +39,24 @@ function completionModels(): Promise<readonly CompletionModel[]> {
 }
 
 export function registerImagegenCompletion(ctx: ClientContext): () => void {
-  // Cordis throws when an undeclared optional service is read.
+  // The optional service lives in its own plugin in DSH 0.4. Property access
+  // requires an inject declaration and throws when it is absent; `ctx.get`
+  // reads it without requiring it, so the completion source keeps working in
+  // both compositions while older hosts without the service simply skip it.
   let inputTriggers: InputTriggersLike | undefined
+  const get = (ctx as unknown as { get?: (name: string) => unknown }).get
   try {
-    inputTriggers = (ctx as unknown as { inputTriggers?: InputTriggersLike }).inputTriggers
+    inputTriggers = get?.call(ctx, 'inputTriggers') as InputTriggersLike | undefined
   } catch {
     inputTriggers = undefined
+  }
+  // Older Cordis contexts may expose the service only through property access.
+  if (inputTriggers === undefined) {
+    try {
+      inputTriggers = (ctx as unknown as { inputTriggers?: InputTriggersLike }).inputTriggers
+    } catch {
+      inputTriggers = undefined
+    }
   }
   const unsubscribe = onImageConfigChanged(invalidateImagegenModels)
   if (inputTriggers === undefined || typeof inputTriggers.registerSource !== 'function') return unsubscribe

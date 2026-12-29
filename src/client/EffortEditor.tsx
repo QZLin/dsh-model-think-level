@@ -499,8 +499,17 @@ export function EffortEditor({ route, routeApi, routeBaseURL, modelId, modelName
     if (parts.contextWindow !== undefined || parts.maxTokens !== undefined) {
       api.fillCapacities?.(parts.contextWindow, parts.maxTokens)
       const echoed = api.readCapacities?.()
-      setCapacityContext(capacityText(echoed?.contextWindow))
-      setCapacityMax(capacityText(echoed?.maxTokens))
+      // `fillCapacities` mirrors into the host's controlled inputs. A host may
+      // commit the second input on the next frame, so keep the suggestion as a
+      // temporary fallback for a field that has not become readable yet. Only
+      // touch fields carried by this suggestion; adapting one capacity must not
+      // clear the other field in this editor while the host settles.
+      if (parts.contextWindow !== undefined) {
+        setCapacityContext(capacityText(echoed?.contextWindow ?? parts.contextWindow))
+      }
+      if (parts.maxTokens !== undefined) {
+        setCapacityMax(capacityText(echoed?.maxTokens ?? parts.maxTokens))
+      }
     }
     // A successful adapt says nothing on its own: the draft IS the report, and
     // the only messages this card shows are failures (user request: the

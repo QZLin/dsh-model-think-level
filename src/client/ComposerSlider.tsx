@@ -437,6 +437,115 @@ export function ComposerSlider(props: ComposerSliderProps): ReactNode {
   const [committing, setCommitting] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const layoutVersion = state.groups
+    .map(group => `${group.id}:${providerLabelOf(group)}:${modelsOf(group).map(model => `${model.id}:${model.name ?? ''}`).join(',')}`)
+    .join('|')
+  // Price the complete catalogue first. The names stay on one line while that
+  // natural width fits; wrapping is only enabled after the viewport cap wins.
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (body === null) return
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    const label = body.querySelector('.bre-option-name') ?? body
+    const style = getComputedStyle(label)
+    if (context !== null) context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+
+    const measure = (value: string): number => context?.measureText(value).width ?? value.length * 8
+    let measuredMenu: HTMLElement | undefined
+    let measureFrame = 0
+    const menuResize = new ResizeObserver(() => {
+      const currentMenu = body.closest<HTMLElement>('[role="menu"], [role="group"]')
+      if (currentMenu !== measuredMenu) measureMenu()
+    })
+
+    const measureMenu = (): void => {
+      const menu = body.closest<HTMLElement>('[role="menu"], [role="group"]')
+      if (menu === null) return
+      if (measuredMenu !== undefined && measuredMenu !== menu) {
+        measuredMenu.style.removeProperty('--bre-model-menu-width')
+        measuredMenu.style.removeProperty('--bre-provider-width')
+        delete measuredMenu.dataset['breWrap']
+        menuResize.unobserve(measuredMenu)
+      }
+      measuredMenu = menu
+      let longestProvider = 0
+      let longestModel = 0
+      for (const group of state.groups) {
+        const provider = providerLabelOf(group)
+        longestProvider = Math.max(longestProvider, measure(provider))
+        for (const model of modelsOf(group)) {
+          const modelName = model.name ?? model.id
+          longestModel = Math.max(
+            longestModel,
+            measure(modelName),
+          )
+        }
+      }
+      // Provider count, row padding and the capability badges are fixed parts
+      // of each row. They are included before deciding whether wrapping is
+      // necessary, so a normal desktop window remains single-line.
+      const providerWidth = Math.max(104, Math.ceil(longestProvider + 42))
+      const modelWidth = Math.max(180, Math.ceil(longestModel + 112))
+      const naturalWidth = Math.max(400, providerWidth + modelWidth + 29)
+      const viewportWidth = Math.max(280, window.innerWidth - 32)
+      const constrained = naturalWidth > viewportWidth
+      const actualWidth = Math.min(naturalWidth, viewportWidth)
+
+      menu.style.setProperty('--bre-model-menu-width', `${actualWidth}px`)
+      // Give the provider rail its measured width when there is room. Once the
+      // viewport cap wins, reserve a share for the model column and let both
+      // labels wrap inside the remaining columns.
+      const railWidth = constrained
+        ? Math.min(providerWidth, Math.max(92, Math.floor(actualWidth * 0.38)))
+        : providerWidth
+      menu.style.setProperty('--bre-provider-width', `${railWidth}px`)
+      menu.dataset['breWrap'] = constrained ? 'true' : 'false'
+      menuResize.observe(menu)
+    }
+    measureMenu()
+    window.addEventListener('resize', measureMenu)
+    // The mounted React root survives a closed menu and is moved into the
+    // next menu instance. That move does not change the catalogue version, so
+    // watch reparenting separately and transfer the measured variables.
+    const domObserver = new MutationObserver(() => {
+      if (body.parentElement === null) return
+      const currentMenu = body.closest<HTMLElement>('[role="menu"], [role="group"]')
+      if (currentMenu !== measuredMenu) {
+        cancelAnimationFrame(measureFrame)
+        measureFrame = requestAnimationFrame(measureMenu)
+      }
+    })
+    domObserver.observe(document.body, { childList: true, subtree: true })
+    // Footer controls and notices can change height after the original host
+    // layout effect. Ask its placement routine to measure the actual box.
+    let frame = 0
+    let previous = ''
+    const observer = new ResizeObserver(() => {
+      const menu = body.closest<HTMLElement>('[role="menu"], [role="group"]')
+      if (menu === null) return
+      const rect = menu.getBoundingClientRect()
+      const size = `${rect.width}:${rect.height}:${body.scrollHeight}`
+      if (size === previous) return
+      previous = size
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
+    })
+    observer.observe(body)
+    return () => {
+      window.removeEventListener('resize', measureMenu)
+      domObserver.disconnect()
+      observer.disconnect()
+      menuResize.disconnect()
+      if (measuredMenu !== undefined) {
+        measuredMenu.style.removeProperty('--bre-model-menu-width')
+        measuredMenu.style.removeProperty('--bre-provider-width')
+        delete measuredMenu.dataset['breWrap']
+      }
+      cancelAnimationFrame(measureFrame)
+      cancelAnimationFrame(frame)
+    }
+  }, [layoutVersion, inputDeclarations])
   const committedRef = useRef('')
   const committingRef = useRef(false)
   const available = state.current !== null && levels.length >= 2
@@ -547,6 +656,12 @@ export function ComposerSlider(props: ComposerSliderProps): ReactNode {
     : (current !== null && providerIds.includes(current.provider)
       ? current.provider
       : providerIds[0] ?? null)
+
+  // Catalog refreshes can remove the provider that was open. Keep the right
+  // column on a live provider instead of leaving it empty until another click.
+  useEffect(() => {
+    if (openProvider !== null && !providerIds.includes(openProvider)) setOpenProvider(null)
+  }, [openProvider, providerIds])
 
   // The resident search: a non-empty query searches EVERY provider's models and
   // the right column lists the matches flat, each named by its provider; an

@@ -1117,19 +1117,63 @@ export interface OfficialCapacityInputs {
   maxOutput?: HTMLInputElement
 }
 
+function normalizedLabelText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().toLocaleLowerCase()
+}
+
+function startsWithLabel(value: string, labels: readonly string[]): boolean {
+  const text = normalizedLabelText(value)
+  return text.length > 0 && labels.some(label => {
+    const prefix = normalizedLabelText(label)
+    return prefix.length > 0 && text.startsWith(prefix)
+  })
+}
+
+/**
+ * DSH 0.3 renders a field's caption as ordinary text in its control wrapper, so there is no native
+ * `<label>` for `closest('label')` to find. Keep the native path for older hosts, then inspect the
+ * aria references and the first few wrappers. The wrapper check deliberately uses a PREFIX: a row
+ * or card may contain several captions, but the field's own wrapper starts with its caption.
+ */
 function inputLabelledBy(input: HTMLInputElement, labels: readonly string[]): boolean {
-  const aria = input.getAttribute('aria-label') ?? ''
-  if (labels.some(label => aria.startsWith(label))) return true
-  const text = input.closest('label')?.textContent?.trim() ?? ''
-  return text.length > 0 && labels.some(label => text.includes(label))
+  if (startsWithLabel(input.getAttribute('aria-label') ?? '', labels)) return true
+  const labelledBy = input.getAttribute('aria-labelledby')
+  if (labelledBy !== null) {
+    const text = labelledBy
+      .split(/\s+/)
+      .map(id => input.ownerDocument.getElementById(id)?.textContent ?? '')
+      .join(' ')
+    if (startsWithLabel(text, labels)) return true
+  }
+  if (startsWithLabel(input.closest('label')?.textContent ?? '', labels)) return true
+  let wrapper = input.parentElement
+  for (let depth = 0; wrapper !== null && depth < 3; depth += 1, wrapper = wrapper.parentElement) {
+    if (startsWithLabel(wrapper.textContent ?? '', labels)) return true
+  }
+  return false
+}
+
+function nearbyInputText(input: HTMLInputElement): string {
+  const parts: string[] = [input.getAttribute('aria-label') ?? '']
+  let wrapper = input.parentElement
+  for (let depth = 0; wrapper !== null && depth < 2; depth += 1, wrapper = wrapper.parentElement) {
+    parts.push(wrapper.textContent ?? '')
+  }
+  return normalizedLabelText(parts.join(' '))
+}
+
+function isCapacityNoiseInput(input: HTMLInputElement, labels: HostLabels): boolean {
+  if (input.closest('[data-plugin]') !== null) return true
+  if (inputLabelledBy(input, [...labels.modelId, ...labels.modelName])) return true
+  // These controls can be unlabeled by aria in older DSH builds. Their text is still distinctive,
+  // and allowing them into the two-field positional fallback makes a blank capacity look missing.
+  return /(?:model\s*id|display\s*name|reasoning\s*(?:effort|level)|thinking\s*(?:effort|level)|模型\s*(?:id|名称)|思考(?:等级|强度)|推理(?:等级|强度))/.test(nearbyInputText(input))
 }
 
 export function officialCapacityInputsOf(scope: HTMLElement, labels: HostLabels): OfficialCapacityInputs {
-  const named = [...labels.modelId, ...labels.modelName]
   const candidates = Array.from(scope.querySelectorAll<HTMLInputElement>('input'))
-    .filter(input => input.type !== 'checkbox' && input.type !== 'radio')
-    .filter(input => input.closest('[data-plugin]') === null)
-    .filter(input => !named.some(label => (input.getAttribute('aria-label') ?? '').startsWith(label)))
+    .filter(input => !['checkbox', 'radio', 'hidden', 'button', 'submit', 'reset', 'file'].includes(input.type.toLowerCase()))
+    .filter(input => !isCapacityNoiseInput(input, labels))
   const contextWindow = candidates.find(input => inputLabelledBy(input, labels.contextWindow))
   const maxOutput = candidates.find(input => inputLabelledBy(input, labels.maxOutput))
   if (contextWindow !== undefined && maxOutput !== undefined) return { contextWindow, maxOutput }
@@ -1167,8 +1211,9 @@ export function echoOfficialCapacities(
     if (value === undefined || !Number.isFinite(value) || value <= 0) return false
     // A filled field is a decision, even when the catalogue spells it "1M".
     if (parseCapacity(input.value) !== undefined) return false
-    return landCapacity(input, String(value))
+    return landCapacity(input, String(value), repairFrame++)
   }
+  let repairFrame = 1
   return {
     contextWindow: fill(inputs.contextWindow, values.contextWindow),
     maxOutput: fill(inputs.maxOutput, values.maxTokens),
@@ -1180,12 +1225,44 @@ export function echoOfficialCapacities(
  * the write goes through the prototype's setter and a bubbled input event — the change reaches the
  * card's draft and stays.
  */
-function landCapacity(input: HTMLInputElement, next: string): boolean {
+interface ReactValueTracker {
+  getValue(): string | null
+  setValue(value: string): void
+}
+
+function scheduleCapacityRepair(input: HTMLInputElement, next: string, frames: number): void {
+  const repair = (): void => {
+    if (input.disabled || input.value === next || parseCapacity(input.value) !== undefined) return
+    landCapacity(input, next)
+  }
+  if (frames <= 0) {
+    repair()
+    return
+  }
+  if (typeof window.requestAnimationFrame !== 'function') {
+    window.setTimeout(() => scheduleCapacityRepair(input, next, frames - 1), 0)
+    return
+  }
+  window.requestAnimationFrame(() => scheduleCapacityRepair(input, next, frames - 1))
+}
+
+function landCapacity(input: HTMLInputElement, next: string, repairAfterFrames = 0): boolean {
   if (input.disabled) return false
   if (input.value === next) return true
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
-  setter?.call(input, next)
+  if (setter === undefined) return false
+  const previous = input.value
+  setter.call(input, next)
+  // React's tracker wraps the instance setter. Calling the prototype setter bypasses that wrapper;
+  // rewind the tracker to the pre-write value so the following input event is always observed and
+  // React can advance its controlled value in the normal event path.
+  const tracker = (input as HTMLInputElement & { _valueTracker?: ReactValueTracker })._valueTracker
+  tracker?.setValue(previous)
   input.dispatchEvent(new Event('input', { bubbles: true }))
+  // Two synchronous input events can still share one stale React render. The caller assigns a
+  // different frame to each field, so a lost first update is retried after the preceding event has
+  // committed. Fill-only semantics are checked again inside the repair before dispatching.
+  if (repairAfterFrames > 0) scheduleCapacityRepair(input, next, repairAfterFrames)
   return true
 }
 
@@ -2701,13 +2778,19 @@ export function reconcile(root: HTMLElement, deps: InjectorDeps, state: ScanStat
   const capacityTriggers: HTMLButtonElement[] = []
   for (const element of sweep) {
     if (!cardOpen && element.matches('[class*="editorActions"], [class*="modelEntry"]')) cardOpen = true
-    if (element.matches('[class*="rowCard"], [class*="setupCard"]')) {
+    // DSH 0.4 appends its auxiliary-model preferences as another `.rowCard`.
+    // It is not a provider editor: exclude it from the provider-row/card
+    // wiring so it cannot be decorated or mistaken for an editing card.
+    const auxiliarySection = element.matches('[class*="auxiliary"]')
+      || (element.matches('[class*="rowCard"], [class*="setupCard"], [class*="addCard"], [class*="editor"]')
+        && (element.hasAttribute('data-plugin-models') || element.querySelector('[data-auxiliary-slot]') !== null))
+    if (!auxiliarySection && element.matches('[class*="rowCard"], [class*="setupCard"]')) {
       editRows.push(element)
       modelCards.push(element)
-    } else if (element.matches('[class*="addCard"]')) {
+    } else if (!auxiliarySection && element.matches('[class*="addCard"]')) {
       modelCards.push(element)
     }
-    if (element.matches('[class*="editor"], [class*="addCard"], [class*="rowCard"]')) decorateCandidates.push(element)
+    if (!auxiliarySection && element.matches('[class*="editor"], [class*="addCard"], [class*="rowCard"]')) decorateCandidates.push(element)
     if (element.matches('button[class*="addButton"]') && element.closest('[data-plugin]') === null) {
       addProviderTriggers.push(element)
     }

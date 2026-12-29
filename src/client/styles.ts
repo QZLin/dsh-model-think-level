@@ -745,9 +745,19 @@ body[data-ds-dark-theme] {
   gap: 8px;
 }
 
-.bre-model-menu-host {
-  width: min(340px, calc(100vw - 32px));
+/* DSH 0.4's MenuSurface carries data-model-menu and a higher-specificity
+   .menu max-width rule; pair the attribute with the class so the measured
+   width still wins in that host without dropping the 0.3 selector. */
+.bre-model-menu-host,
+[data-model-menu].bre-model-menu-host {
+  /* Measured from the complete catalogue, not the filtered/current provider. */
+  width: min(var(--bre-model-menu-width, 400px), calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
   min-width: 0;
+  box-sizing: border-box;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 /* The official trigger keeps ownership of its model/effort children. The
    provider prefix is a pseudo-element so host React updates, focus handling and
@@ -794,7 +804,7 @@ body[data-ds-dark-theme] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 150px;
+  max-width: min(360px, 55vw);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: -.005em;
@@ -958,7 +968,7 @@ body[data-ds-dark-theme] {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  width: 104px;
+  width: var(--bre-provider-width, 104px);
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -1019,6 +1029,21 @@ body[data-ds-dark-theme] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The catalogue gets its natural width first. Wrapping is enabled only after
+   the measured natural width has hit the viewport cap. */
+.bre-model-menu-host[data-bre-wrap="true"] .bre-providers .bre-option,
+.bre-model-menu-host[data-bre-wrap="true"] .bre-provider-models .bre-option {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.bre-model-menu-host[data-bre-wrap="true"] .bre-providers .bre-option-name,
+.bre-model-menu-host[data-bre-wrap="true"] .bre-provider-models .bre-option-name {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 
 .bre-option.is-active {
